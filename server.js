@@ -28,6 +28,10 @@ const WORD_PACKS = {
 
 const rooms = new Map();
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// Reload / brief network drop grace: the player slot, host role and the
+// drawer's turn are held this long before host transfer / turn end.
+const RECONNECT_GRACE_MS = Math.min(120000, Math.max(1000,
+  parseInt(process.env.RECONNECT_GRACE_MS) || 45000));
 
 function makeCode() {
   let code;
@@ -66,7 +70,9 @@ function newRoom(code, settings) {
     phase: 'lobby', round: 1, turnIdx: 0, drawerToken: null,
     word: null, choices: [], guessed: new Set(), ops: [],
     deadline: null, startedAt: null, timer: null, usedWords: new Set(),
-    lastReveal: null, emptySince: null
+    lastReveal: null, emptySince: null, chatLog: [],
+    hostGraceTimer: null, drawerGraceTimer: null,
+    pausedAt: null, pausedRemaining: null
   };
 }
 function sanitizeSettings(s = {}) {
@@ -94,6 +100,48 @@ function removeLastAction(ops) {
   return removed;
 }
 function connectedPlayers(room) { return room.players.filter(p => p.connected); }
+function withinGrace(p, now = Date.now()) {
+  return !!p && !p.connected && !!p.disconnectedAt && now - p.disconnectedAt < RECONNECT_GRACE_MS;
+}
+// Guessers who could still guess: connected, or briefly disconnected
+// (reload) inside the grace window.
+function pendingGuessers(room, now = Date.now()) {
+  return room.players.filter(p => p.token !== room.drawerToken && !room.guessed.has(p.token) &&
+    (p.connected || withinGrace(p, now)));
+}
+function clearGraceTimers(room) {
+  if (room.hostGraceTimer) clearTimeout(room.hostGraceTimer);
+  if (room.drawerGraceTimer) clearTimeout(room.drawerGraceTimer);
+  room.hostGraceTimer = null; room.drawerGraceTimer = null;
+}
+function scheduleHostTransfer(room, token) {
+  if (room.hostGraceTimer) clearTimeout(room.hostGraceTimer);
+  room.hostGraceTimer = setTimeout(() => {
+    room.hostGraceTimer = null;
+    if (!rooms.has(room.code) || room.hostToken !== token) return;
+    const host = playerByToken(room, token);
+    if (host && host.connected) return; // came back in time
+    const next = connectedPlayers(room)[0];
+    if (next) {
+      room.hostToken = next.token;
+      systemChat(room, `${next.name} is now the host.`);
+      broadcast(room);
+    }
+    // No one connected: keep the host slot so a returning host regains it.
+  }, RECONNECT_GRACE_MS);
+  if (room.hostGraceTimer.unref) room.hostGraceTimer.unref();
+}
+function scheduleDrawerEnd(room, token) {
+  if (room.drawerGraceTimer) clearTimeout(room.drawerGraceTimer);
+  room.drawerGraceTimer = setTimeout(() => {
+    room.drawerGraceTimer = null;
+    if (!rooms.has(room.code) || room.drawerToken !== token) return;
+    const drawer = playerByToken(room, token);
+    if (drawer && drawer.connected) return; // came back in time
+    if (room.phase === 'drawing' || room.phase === 'choosing') endTurn(room, 'drawer-left');
+  }, RECONNECT_GRACE_MS);
+  if (room.drawerGraceTimer.unref) room.drawerGraceTimer.unref();
+}
 
 function maskedWord(room) {
   if (!room.word) return '';
@@ -146,6 +194,7 @@ function publicState(room, forToken) {
     masked: room.phase==='drawing' ? maskedWord(room) : '',
     choices: (isDrawer && room.phase==='choosing') ? room.choices : [],
     deadline: room.deadline, serverNow: Date.now(),
+    paused: !!room.pausedAt, graceMs: RECONNECT_GRACE_MS,
     lastReveal: room.lastReveal,
     you: forToken
   };
@@ -155,7 +204,11 @@ function broadcast(room) {
     if (p.connected && p.socketId) io.to(p.socketId).emit('state', publicState(room, p.token));
   }
 }
-function chat(room, msg) { io.to(room.code).emit('chat', msg); }
+function chat(room, msg) {
+  room.chatLog.push(msg);
+  if (room.chatLog.length > 60) room.chatLog.splice(0, room.chatLog.length - 60);
+  io.to(room.code).emit('chat', msg);
+}
 function systemChat(room, text) { chat(room, { system:true, text, ts:Date.now() }); }
 
 function pickChoices(room) {
@@ -174,6 +227,7 @@ function startTurn(room) {
   if (room.round > room.settings.rounds) return finishGame(room);
   const drawer = order[room.turnIdx];
   room.drawerToken = drawer.token;
+  room.pausedAt = null; room.pausedRemaining = null;
   room.phase = 'choosing';
   room.word = null; room.guessed = new Set(); room.ops = [];
   room.choices = pickChoices(room);
@@ -183,6 +237,7 @@ function startTurn(room) {
   broadcast(room);
 }
 function beginDrawing(room, word) {
+  room.pausedAt = null; room.pausedRemaining = null;
   room.word = word; room.usedWords.add(word);
   room.phase = 'drawing'; room.choices = [];
   room.startedAt = Date.now();
@@ -193,6 +248,8 @@ function beginDrawing(room, word) {
 }
 function endTurn(room, reason) {
   if (room.phase !== 'drawing' && room.phase !== 'choosing') return;
+  room.pausedAt = null; room.pausedRemaining = null;
+  if (room.drawerGraceTimer) { clearTimeout(room.drawerGraceTimer); room.drawerGraceTimer = null; }
   const drawer = playerByToken(room, room.drawerToken);
   const guessers = room.players.filter(p => p.token !== room.drawerToken && room.guessed.has(p.token));
   if (drawer && guessers.length) drawer.score += Math.min(150, guessers.length * 50);
@@ -225,9 +282,24 @@ setInterval(() => {
     if (room.deadline && now >= room.deadline) {
       if (room.phase === 'choosing') beginDrawing(room, room.choices[0]);
       else if (room.phase === 'drawing') endTurn(room, 'time');
-      else if (room.phase === 'reveal') nextTurn(room);
+      else if (room.phase === 'reveal') {
+        // Don't collapse the game to lobby while someone is mid-reload:
+        // hold the reveal briefly until they return or grace expires.
+        const reloading = room.players.some(p => withinGrace(p, now));
+        if (connectedPlayers(room).length < 2 && room.players.length >= 2 && reloading) {
+          room.deadline = now + 3000;
+          broadcast(room);
+        } else nextTurn(room);
+      }
     } else if (room.phase === 'drawing') {
-      broadcast(room); // refresh masked hints + timer sync
+      // Everyone connected has guessed and any reloading guesser's grace
+      // has expired: the turn can end without waiting for the deadline.
+      const drawer = playerByToken(room, room.drawerToken);
+      if (drawer && drawer.connected && room.guessed.size > 0 && pendingGuessers(room, now).length === 0) {
+        endTurn(room, 'all-guessed');
+      } else {
+        broadcast(room); // refresh masked hints + timer sync
+      }
     }
   }
 }, 1000);
@@ -235,54 +307,130 @@ setInterval(() => {
 io.on('connection', (socket) => {
   let myRoom = null, myToken = null;
 
-  function joinRoom(room, name, color, token, avatar) {
-    myRoom = room;
+  // True only for the socket currently bound to my player slot. A stale
+  // pre-reload socket must not act (or disconnect) on behalf of the player.
+  function isCurrent() {
+    if (!myRoom || !myToken) return false;
+    const me = playerByToken(myRoom, myToken);
+    return !!me && me.socketId === socket.id;
+  }
+
+  function joinRoom(room, name, color, token, avatar, restore) {
     let player = token ? playerByToken(room, token) : null;
+    if (restore && !player) return null; // expired/invalid saved session
+    const returning = !!player;
+    const wasDisconnected = returning && !player.connected;
     if (!player) {
       const av = cleanAvatar(avatar, color);
-      player = { token: token || Math.random().toString(36).slice(2) + Date.now().toString(36), name: cleanName(name), avatar: av, color: AVATAR_BODY_COLORS[av.body], score: 0, connected: true, socketId: socket.id };
+      // Fresh joins always get a server-generated token; a client-supplied
+      // token only ever resumes an existing slot in this room.
+      player = { token: Math.random().toString(36).slice(2) + Date.now().toString(36),
+        name: cleanName(name), avatar: av, color: AVATAR_BODY_COLORS[av.body],
+        score: 0, connected: true, socketId: socket.id, disconnectedAt: null };
       room.players.push(player);
       if (!room.hostToken) room.hostToken = player.token;
     } else {
-      player.connected = true; player.socketId = socket.id;
+      const oldSocketId = player.socketId;
+      player.connected = true; player.socketId = socket.id; player.disconnectedAt = null;
       if (name) player.name = cleanName(name);
       if (avatar) { player.avatar = cleanAvatar(avatar, color); player.color = AVATAR_BODY_COLORS[player.avatar.body]; }
       else if (color) { player.color = cleanColor(color); player.avatar = cleanAvatar(null, color); }
       if (!player.avatar) player.avatar = cleanAvatar(null, player.color);
+      // Returning in time cancels pending host transfer / drawer turn end.
+      if (room.hostToken === player.token && room.hostGraceTimer) {
+        clearTimeout(room.hostGraceTimer); room.hostGraceTimer = null;
+      }
+      if (room.drawerToken === player.token) {
+        if (room.drawerGraceTimer) { clearTimeout(room.drawerGraceTimer); room.drawerGraceTimer = null; }
+        if (room.pausedAt) {
+          // Resume the paused turn with its remaining time.
+          const pausedFor = Date.now() - room.pausedAt;
+          if (room.phase === 'drawing' && room.startedAt) room.startedAt += pausedFor;
+          room.deadline = Date.now() + (room.phase === 'choosing' ? 15000 : (room.pausedRemaining || 0));
+          room.pausedAt = null; room.pausedRemaining = null;
+        }
+      }
+      if (oldSocketId && oldSocketId !== socket.id) {
+        const old = io.sockets.sockets.get(oldSocketId);
+        if (old) old.disconnect(true);
+      }
     }
-    myToken = player.token;
+    myRoom = room; myToken = player.token;
     socket.join(room.code);
-    socket.emit('joined', { code: room.code, token: myToken });
+    socket.emit('joined', { code: room.code, token: myToken,
+      isHost: room.hostToken === myToken, restored: returning });
+    socket.emit('chatHistory', room.chatLog);
     socket.emit('canvasSync', room.ops);
-    systemChat(room, `${player.name} joined the game.`);
+    systemChat(room, wasDisconnected ? `${player.name} reconnected 🔄` : `${player.name} joined the game.`);
     broadcast(room);
     return player;
   }
 
-  socket.on('createRoom', ({ name, color, avatar, settings, token } = {}, ack) => {
+  socket.on('createRoom', ({ name, color, avatar, settings } = {}, ack) => {
     const room = newRoom(makeCode(), settings);
     rooms.set(room.code, room);
-    const p = joinRoom(room, name, color, token, avatar);
+    const p = joinRoom(room, name, color, null, avatar, false);
     room.hostToken = p.token; broadcast(room);
-    if (ack) ack({ ok:true, code: room.code, token: myToken });
+    if (ack) ack({ ok:true, code: room.code, token: myToken, isHost: true });
   });
 
-  socket.on('joinRoom', ({ code, name, color, avatar, token } = {}, ack) => {
+  socket.on('joinRoom', ({ code, name, color, avatar, token, restore } = {}, ack) => {
     const room = rooms.get(String(code||'').trim().toUpperCase());
-    if (!room) { if (ack) ack({ ok:false, error:'Room not found. Check the code — the host must keep the game open.' }); return; }
-    if (room.players.length >= 12 && !playerByToken(room, token)) { if (ack) ack({ ok:false, error:'Room is full (12 players).' }); return; }
-    joinRoom(room, name, color, token, avatar);
-    if (ack) ack({ ok:true, code: room.code, token: myToken });
+    if (!room) {
+      if (ack) ack({ ok:false, errorCode: restore ? 'session_expired' : 'room_not_found',
+        error:'Room not found. Check the code — the host must keep the game open.' });
+      return;
+    }
+    if (room.players.length >= 12 && !playerByToken(room, token)) {
+      if (ack) ack({ ok:false, errorCode:'room_full', error:'Room is full (12 players).' }); return;
+    }
+    const player = joinRoom(room, name, color, token, avatar, !!restore);
+    if (!player) {
+      if (ack) ack({ ok:false, errorCode:'session_expired',
+        error:'আগের গেমটা শেষ হয়ে গেছে। নতুন গেম শুরু করো বা কোড দিয়ে আবার জয়েন করো।' });
+      return;
+    }
+    if (ack) ack({ ok:true, code: room.code, token: myToken, isHost: room.hostToken === myToken });
+  });
+
+  socket.on('leaveRoom', (...args) => {
+    const ack = args.find(a => typeof a === 'function');
+    const room = myRoom, token = myToken;
+    if (room && token && isCurrent()) {
+      const me = playerByToken(room, token);
+      const wasHost = room.hostToken === token;
+      const wasDrawer = room.drawerToken === token &&
+        (room.phase === 'drawing' || room.phase === 'choosing');
+      if (wasDrawer) endTurn(room, 'drawer-left');
+      room.players = room.players.filter(p => p.token !== token);
+      room.guessed.delete(token);
+      socket.leave(room.code);
+      if (room.players.length === 0) {
+        clearGraceTimers(room);
+        rooms.delete(room.code);
+      } else {
+        if (wasHost) {
+          if (room.hostGraceTimer) { clearTimeout(room.hostGraceTimer); room.hostGraceTimer = null; }
+          const next = connectedPlayers(room)[0] || room.players[0];
+          room.hostToken = next.token;
+          systemChat(room, `${next.name} is now the host.`);
+        }
+        if (me) systemChat(room, `${me.name} left.`);
+        broadcast(room);
+      }
+    }
+    myRoom = null; myToken = null;
+    if (ack) ack({ ok:true });
   });
 
   socket.on('updateSettings', (settings) => {
-    if (!myRoom || myRoom.hostToken !== myToken || myRoom.phase !== 'lobby') return;
+    if (!isCurrent() || myRoom.hostToken !== myToken || myRoom.phase !== 'lobby') return;
     myRoom.settings = sanitizeSettings({ ...myRoom.settings, ...settings });
     broadcast(myRoom);
   });
 
   socket.on('startGame', () => {
-    if (!myRoom || myRoom.hostToken !== myToken) return;
+    if (!isCurrent() || myRoom.hostToken !== myToken) return;
     if (connectedPlayers(myRoom).length < 2) { socket.emit('toast', 'Need at least 2 players to start. Invite friends with the link!'); return; }
     myRoom.players.forEach(p => p.score = 0);
     myRoom.round = 1; myRoom.turnIdx = 0; myRoom.usedWords = new Set(); myRoom.lastReveal = null;
@@ -290,13 +438,13 @@ io.on('connection', (socket) => {
   });
 
   socket.on('chooseWord', (word) => {
-    if (!myRoom || myRoom.phase !== 'choosing' || myRoom.drawerToken !== myToken) return;
+    if (!isCurrent() || myRoom.phase !== 'choosing' || myRoom.drawerToken !== myToken) return;
     if (!myRoom.choices.includes(word)) return;
     beginDrawing(myRoom, word);
   });
 
   socket.on('drawOp', (op) => {
-    if (!myRoom || myRoom.phase !== 'drawing' || myRoom.drawerToken !== myToken || !op || typeof op !== 'object') return;
+    if (!isCurrent() || myRoom.phase !== 'drawing' || myRoom.drawerToken !== myToken || !op || typeof op !== 'object') return;
     if (op.type === 'undo') {
       // Remove exactly the last drawing ACTION: a whole stroke (all segments
       // sharing its sid), a fill/shape, or a clear marker (restoring what
@@ -314,7 +462,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('guess', (text) => {
-    if (!myRoom || !text) return;
+    if (!isCurrent() || !text) return;
     const me = playerByToken(myRoom, myToken); if (!me) return;
     const guess = String(text).slice(0, 80);
     if (myRoom.phase === 'drawing' && myRoom.drawerToken !== myToken && !myRoom.guessed.has(myToken)) {
@@ -325,8 +473,7 @@ io.on('connection', (socket) => {
         me.score += pts;
         systemChat(myRoom, `🎉 ${me.name} guessed the word! +${pts} points`);
         broadcast(myRoom);
-        const guessersLeft = connectedPlayers(myRoom).filter(p => p.token !== myRoom.drawerToken && !myRoom.guessed.has(p.token));
-        if (guessersLeft.length === 0) endTurn(myRoom, 'all-guessed');
+        if (pendingGuessers(myRoom).length === 0) endTurn(myRoom, 'all-guessed');
         return;
       }
       if (levenshtein(norm(guess), norm(myRoom.word)) === 1 || levenshtein(normLoose(guess), normLoose(myRoom.word)) === 1) {
@@ -342,28 +489,33 @@ io.on('connection', (socket) => {
   });
 
   socket.on('playAgain', () => {
-    if (!myRoom || myRoom.hostToken !== myToken) return;
+    if (!isCurrent() || myRoom.hostToken !== myToken) return;
     myRoom.phase = 'lobby'; myRoom.round = 1; myRoom.turnIdx = 0; myRoom.drawerToken = null; myRoom.word = null; myRoom.lastReveal = null;
     myRoom.players.forEach(p => p.score = 0);
     broadcast(myRoom);
   });
 
   socket.on('disconnect', () => {
-    if (!myRoom) return;
-    const me = playerByToken(myRoom, myToken);
-    if (me) { me.connected = false; me.socketId = null; systemChat(myRoom, `${me.name} left.`); }
-    // host transfer
-    if (myRoom.hostToken === myToken) {
-      const next = connectedPlayers(myRoom)[0];
-      if (next) { myRoom.hostToken = next.token; systemChat(myRoom, `${next.name} is now the host.`); }
+    if (!myRoom || !myToken) return;
+    const room = myRoom, token = myToken;
+    const me = playerByToken(room, token);
+    // A stale pre-reload socket disconnecting must not mark the player
+    // offline: only the socket currently bound to the slot counts.
+    if (!me || me.socketId !== socket.id) return;
+    me.connected = false; me.socketId = null; me.disconnectedAt = Date.now();
+    systemChat(room, `${me.name} disconnected — waiting for reconnect…`);
+    if (room.hostToken === token) scheduleHostTransfer(room, token);
+    if (room.drawerToken === token && (room.phase === 'drawing' || room.phase === 'choosing')) {
+      // Pause the turn clock while the drawer reloads; it resumes with the
+      // remaining time on reconnect, or ends after the grace period.
+      if (room.deadline && !room.pausedAt) {
+        room.pausedRemaining = Math.max(0, room.deadline - Date.now());
+        room.pausedAt = Date.now();
+        room.deadline = null;
+      }
+      scheduleDrawerEnd(room, token);
     }
-    if (myRoom.drawerToken === myToken && (myRoom.phase === 'drawing' || myRoom.phase === 'choosing')) {
-      endTurn(myRoom, 'drawer-left');
-    }
-    if (connectedPlayers(myRoom).length < 2 && myRoom.phase !== 'lobby' && myRoom.phase !== 'finished') {
-      // keep state; game resumes/continues when players return, reveal timer still runs
-    }
-    broadcast(myRoom);
+    broadcast(room);
   });
 });
 

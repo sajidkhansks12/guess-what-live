@@ -27,13 +27,20 @@
   .avatarBuilder{display:flex;gap:10px;align-items:flex-start;margin-top:6px}
   .avatarPreview{flex:0 0 auto;width:92px;height:92px;background:#fff7e6;border:3px solid #222;border-radius:16px;display:flex;align-items:center;justify-content:center}
   .avatarOpts{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-  .avatarRow{display:flex;align-items:center;gap:6px}
-  .avatarRow .rowLabel{flex:0 0 22px;text-align:center;font-size:16px}
-  .avatarRow .opts{display:flex;gap:6px;overflow-x:auto;padding:3px 2px;scrollbar-width:none}
-  .avatarRow .opts::-webkit-scrollbar{display:none}
-  .avatarOpt{flex:0 0 auto;width:44px;height:44px;border:2px solid #ccc;border-radius:12px;background:#fff;cursor:pointer;padding:2px;box-shadow:none;margin:0;display:flex;align-items:center;justify-content:center}
-  .avatarOpt.sel{border-color:#222;outline:2px solid #222;outline-offset:1px;background:#fff7e6}
-  .avatarOpt.colorOpt{border-radius:50%;width:34px;height:34px}
+  .avatarRow{display:flex;align-items:flex-start;gap:6px}
+  .avatarRow .rowLabel{flex:0 0 22px;text-align:center;font-size:16px;padding-top:10px}
+  /* Options WRAP into a grid: every option is visible and tappable on a
+     narrow phone — no horizontal scrolling, nothing cut off off-screen. */
+  .avatarRow .opts{display:flex;flex-wrap:wrap;gap:6px;padding:3px 2px;min-width:0}
+  .avatarOpt{flex:0 0 44px;width:44px;height:44px;min-height:44px;border:2px solid #ccc;border-radius:12px;background:#fff;cursor:pointer;padding:2px;box-shadow:none;margin:0;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+  .avatarOpt.sel{border-color:#222;outline:3px solid #222;outline-offset:1px;background:#fff7e6}
+  .avatarOpt.colorOpt{border-radius:50%;width:42px;height:42px;min-height:42px;flex-basis:42px}
+  @media(max-width:560px){
+    .avatarBuilder{flex-wrap:wrap}
+    .avatarPreview{order:1}
+    #avatarDice{order:2;margin-left:auto}
+    .avatarOpts{order:3;flex:1 1 100%}
+  }
   #avatarDice{flex:0 0 auto;width:48px;height:48px;border-radius:14px;font-size:24px;padding:0;margin-top:0;background:#ffd166}
   .chipAvatar{display:inline-flex;flex:0 0 auto}
   .chatAvatar{display:inline-flex;vertical-align:-6px;margin-right:4px}
@@ -55,17 +62,17 @@
   #canvasWrap{background:#fff;border:3px solid #222;border-radius:16px;box-shadow:0 5px 0 #222;overflow:hidden;touch-action:none}
   canvas{display:block;width:100%;height:auto;background:#fff}
   .tools{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
-  /* guessers: tools + colours fully hidden, space stays blank (height preserved) */
-  .toolsBlank{visibility:hidden;pointer-events:none}
+  /* non-drawers: tools + colours collapsed entirely (no empty gap left) */
+  .toolsHidden{display:none!important}
   .tools button{width:auto;flex:1;min-width:52px;padding:10px 4px;font-size:15px;margin-top:0;background:#fff;touch-action:manipulation}
   .tools button:disabled{opacity:.35}
   .tools button.sel{background:#ffd166}
   .palette{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;justify-content:center}
   .palette .swatch{width:34px;height:34px}
-  #chat{height:180px;overflow-y:auto;background:#fff;border:3px solid #222;border-radius:16px;padding:10px;margin-top:12px;font-size:15px}
+  #chat{height:180px;overflow-y:auto;background:#fff;border:3px solid #222;border-radius:16px;padding:10px;margin-top:10px;font-size:15px}
   #chat div{margin:3px 0;word-break:break-word}
   #chat .sys{color:#2a9d8f;font-weight:700}
-  .guessRow{display:flex;gap:8px;margin-top:8px}
+  .guessRow{display:flex;gap:8px;margin-top:10px}
   .guessRow input{flex:1}.guessRow button{width:auto;margin-top:0;padding:10px 20px}
   .choices{display:flex;gap:10px;flex-wrap:wrap}
   .choices button{flex:1;min-width:100px}
@@ -74,12 +81,39 @@
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;z-index:50;max-width:90vw;text-align:center}
   .score{font-weight:900}
   @media(min-width:760px){#chat{height:220px}}
+  #reconnect{display:none;text-align:center}
+  html.restoring #reconnect{display:block}
+  html.restoring #home{display:none}
+  .spinner{font-size:44px;display:inline-block;animation:spin 1.2s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .leaveBtn{width:auto;padding:7px 14px;font-size:14px;margin-top:10px;background:#fff}
+  .topbar .leaveBtn{margin-top:0}
 </style>
+<script>
+try{
+  var _s=JSON.parse(localStorage.getItem('gw-session')||'null');
+  if(!_s&&localStorage.getItem('gw-room')&&localStorage.getItem('gw-token'))
+    _s={code:localStorage.getItem('gw-room'),token:localStorage.getItem('gw-token')};
+  var _invite=(new URLSearchParams(location.search).get('room')||'').toUpperCase();
+  if(_s&&_s.code&&_s.token&&(!_invite||_invite===String(_s.code).toUpperCase()))
+    document.documentElement.classList.add('restoring');
+}catch(e){}
+</script>
 </head>
 <body>
 <div class="wrap">
   <h1 class="logo"><span>Guess</span> <span>What</span><span>!</span><span>!!</span></h1>
   <p class="tag">🎨 One draws, everyone guesses — live with friends!</p>
+
+  <!-- RECONNECTING (reload restore) -->
+  <section id="reconnect">
+    <div class="card">
+      <div class="spinner">🎨</div>
+      <h2>Reconnecting…</h2>
+      <p class="note">তোমার আগের গেমে ফিরিয়ে নিচ্ছি — একটু অপেক্ষা করো।<br>Taking you back into your game…</p>
+      <button class="leaveBtn" id="cancelRestore">Cancel / বাতিল</button>
+    </div>
+  </section>
 
   <!-- HOSTING AT THE TOP -->
   <section id="home">
@@ -133,13 +167,14 @@
         <button class="green" id="startBtn">▶ Start game</button>
       </div>
       <p class="note" id="lobbyNote">Waiting for the host to start…</p>
+      <button class="leaveBtn" id="leaveLobbyBtn">🚪 Leave game</button>
     </div>
   </section>
 
   <!-- GAME -->
   <section id="game" class="hidden">
     <div class="card" style="padding:12px 16px">
-      <div class="topbar"><span id="roundInfo">Round 1</span><span class="timer" id="timer">--</span><span id="drawerInfo"></span></div>
+      <div class="topbar"><span id="roundInfo">Round 1</span><span class="timer" id="timer">--</span><span id="drawerInfo"></span><button class="leaveBtn" id="leaveGameBtn">🚪 Leave</button></div>
       <div class="word" id="wordDisplay"></div>
       <div class="wordCount" id="wordCount"></div>
       <div class="players" id="gamePlayers"></div>
@@ -156,9 +191,10 @@
       <button class="green hidden" id="againBtn">🔁 Play again</button>
     </div>
 
-    <!-- canvas first, then pencil/tools, then colours below -->
+    <!-- canvas first, then pencil/tools + colours (drawer only, collapsed
+         for guessers), then the guess input, then chat messages below it -->
     <div id="canvasWrap"><canvas id="canvas" width="800" height="600"></canvas></div>
-    <div class="tools toolsBlank" id="tools" aria-hidden="true">
+    <div class="tools toolsHidden" id="tools" aria-hidden="true">
       <button data-tool="pencil" class="sel" title="Pencil">✏️</button>
       <button data-tool="eraser" title="Eraser">🧽</button>
       <button data-tool="fill" title="Fill">🪣</button>
@@ -169,13 +205,13 @@
       <button id="undoBtn" title="Undo">↩️</button>
       <button id="clearBtn" title="Clear">🗑️</button>
     </div>
-    <div class="palette toolsBlank" id="palette" aria-hidden="true"></div>
+    <div class="palette toolsHidden" id="palette" aria-hidden="true"></div>
 
-    <div id="chat"></div>
     <div class="guessRow">
       <input type="text" id="guessInput" maxlength="80" placeholder="Type your guess here…" autocomplete="off">
       <button class="blue" id="guessBtn">Guess</button>
     </div>
+    <div id="chat"></div>
   </section>
 </div>
 <div id="toast" class="hidden"></div>
@@ -183,9 +219,29 @@
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const socket = io();
-let state = null, myToken = localStorage.getItem('gw-token') || null;
-$('name').value = localStorage.getItem('gw-name') || '';
+const socket = io({ reconnectionAttempts: 10, reconnectionDelay: 1000,
+  reconnectionDelayMax: 5000, timeout: 20000 });
+// ---- reload-proof session ----
+// Saved on create/join so a page reload rejoins the same room/slot instead
+// of landing on the home page. Cleared on explicit leave / expired room.
+const SESSION_KEY = 'gw-session';
+function loadSavedSession(){
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    if (s && s.code && s.token) return s;
+  } catch {}
+  const code = localStorage.getItem('gw-room'), token = localStorage.getItem('gw-token');
+  return (code && token) ? { code, token } : null; // legacy keys
+}
+let savedSession = loadSavedSession();
+const inviteCode = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+// An invite link for a DIFFERENT room wins over a stale saved session.
+let restoreWanted = !!savedSession && (!inviteCode || inviteCode === String(savedSession.code).toUpperCase());
+let state = null;
+let myToken = restoreWanted ? savedSession.token : null;
+let joinedRoom = false, restoreInFlight = false, restoreAttempts = 0, restoreCancelled = false;
+let serverOffset = 0;
+$('name').value = (savedSession && savedSession.name) || localStorage.getItem('gw-name') || '';
 
 // ---------- avatar builder ----------
 // Config is small whitelisted indexes {body,face,glasses,hat}; the server
@@ -199,7 +255,8 @@ function sanitizeAvatar(a){
            glasses:idx(a.glasses,AV_LIMITS.glasses), hat:idx(a.hat,AV_LIMITS.hat) };
 }
 let myAvatar;
-try { myAvatar = sanitizeAvatar(JSON.parse(localStorage.getItem('gw-avatar')||'null')); }
+try { myAvatar = sanitizeAvatar((savedSession && savedSession.avatar) ||
+  JSON.parse(localStorage.getItem('gw-avatar')||'null')); }
 catch { myAvatar = sanitizeAvatar(null); }
 if (!localStorage.getItem('gw-avatar')) { // first visit: start from a fun random look
   const old = AV_BODY.indexOf(localStorage.getItem('gw-color')||'');
@@ -296,24 +353,93 @@ saveAvatar(); renderBuilder();
 
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),3500); }
 socket.on('toast', toast);
-socket.on('connect', () => {
-  // auto-rejoin after reconnect / invite link
-  const roomParam = new URLSearchParams(location.search).get('room');
-  const savedRoom = localStorage.getItem('gw-room');
-  const code = (roomParam || savedRoom || '').toUpperCase();
-  if (code && myToken && state) rejoin(code);
-  else if (roomParam) { $('joinCode').value = roomParam.toUpperCase(); toast('You were invited! Enter your name and tap Join game.'); }
-});
-function rejoin(code){
-  socket.emit('joinRoom', { code, name: $('name').value, color: myColor, avatar: myAvatar, token: myToken }, res => {
-    if (!res.ok) { localStorage.removeItem('gw-room'); }
+
+function persistSession(code, token, isHost){
+  savedSession = { code, token, name: myName(), avatar: myAvatar,
+    isHost: !!isHost, savedAt: Date.now() };
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(savedSession));
+    localStorage.setItem('gw-token', token);
+    localStorage.setItem('gw-room', code);
+  } catch {}
+}
+function clearSavedSession(){
+  savedSession = null; restoreWanted = false; myToken = null;
+  try {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem('gw-room');
+    localStorage.removeItem('gw-token');
+  } catch {}
+  document.documentElement.classList.remove('restoring');
+}
+function showHome(message){
+  state = null; joinedRoom = false; restoreInFlight = false;
+  clearSavedSession();
+  $('reconnect').style.display = 'none';
+  $('lobby').classList.add('hidden');
+  $('game').classList.add('hidden');
+  $('home').classList.remove('hidden');
+  $('chat').innerHTML = ''; ops = []; redraw();
+  history.replaceState(null, '', location.pathname);
+  if (message) toast(message);
+}
+const EXPIRED_MSG = 'আগের গেমটা শেষ হয়ে গেছে। নতুন গেম শুরু করো বা কোড দিয়ে আবার জয়েন করো।';
+function attemptRestore(){
+  if (!savedSession || !restoreWanted || restoreInFlight || joinedRoom) return;
+  if (restoreAttempts >= 5) { showHome(EXPIRED_MSG); return; }
+  restoreAttempts++;
+  restoreInFlight = true;
+  document.documentElement.classList.add('restoring');
+  $('reconnect').style.display = 'block';
+  $('home').classList.add('hidden');
+  const session = savedSession;
+  socket.emit('joinRoom', { code: session.code, name: session.name || $('name').value,
+    color: myColor, avatar: session.avatar || myAvatar, token: session.token, restore: true }, res => {
+    restoreInFlight = false;
+    if (restoreCancelled) return;
+    if (res && res.ok) { restoreAttempts = 0; return; }
+    if (res && (res.errorCode === 'session_expired' || res.errorCode === 'room_not_found')) {
+      showHome(EXPIRED_MSG);
+    } else if (restoreAttempts >= 5) {
+      showHome(EXPIRED_MSG);
+    } else {
+      setTimeout(() => { if (socket.connected) attemptRestore(); }, 1500);
+    }
   });
 }
+socket.on('connect', () => {
+  joinedRoom = false;
+  if (savedSession && restoreWanted) attemptRestore();
+  else if (inviteCode) { $('joinCode').value = inviteCode; toast('You were invited! Enter your name and tap Join game.'); }
+});
+socket.on('disconnect', () => {
+  joinedRoom = false;
+  if (savedSession && state) toast('Connection lost — reconnecting… 🔄');
+});
+socket.io.on('reconnect_failed', () => {
+  if (savedSession && restoreWanted && !joinedRoom) showHome(EXPIRED_MSG);
+});
+$('cancelRestore').onclick = () => {
+  restoreCancelled = true;
+  if (joinedRoom) socket.emit('leaveRoom', () => {});
+  showHome();
+  setTimeout(() => { restoreCancelled = false; }, 2000);
+};
+function leaveGame(){
+  let finished = false;
+  const done = () => { if (!finished) { finished = true; showHome('You left the game.'); } };
+  if (socket.connected && state) {
+    socket.emit('leaveRoom', done);
+    setTimeout(done, 1500);
+  } else done();
+}
+$('leaveLobbyBtn').onclick = leaveGame;
+$('leaveGameBtn').onclick = leaveGame;
 function myName(){ const n = $('name').value.trim() || 'Player'; localStorage.setItem('gw-name', n); return n; }
 
 $('hostBtn').onclick = () => {
   $('hostBtn').disabled = true; $('hostBtn').textContent = 'Creating room… (server may be waking up)';
-  socket.emit('createRoom', { name: myName(), color: myColor, avatar: myAvatar, token: myToken,
+  socket.emit('createRoom', { name: myName(), color: myColor, avatar: myAvatar,
     settings: { rounds: $('rounds').value, drawTime: $('drawTime').value, wordPack: $('wordPack').value, hints: $('hints').value } }, res => {
     $('hostBtn').disabled = false; $('hostBtn').textContent = 'Host a game → get invite link';
     if (!res.ok) toast('Could not create room. Try again.');
@@ -323,13 +449,18 @@ $('joinBtn').onclick = () => {
   const code = $('joinCode').value.trim().toUpperCase();
   if (!code) return toast('Enter the room code first.');
   $('joinBtn').disabled = true; $('joinBtn').textContent = 'Joining… (server may be waking up)';
-  socket.emit('joinRoom', { code, name: myName(), color: myColor, avatar: myAvatar, token: myToken }, res => {
+  socket.emit('joinRoom', { code, name: myName(), color: myColor, avatar: myAvatar,
+    token: (savedSession && String(savedSession.code).toUpperCase() === code) ? savedSession.token : null }, res => {
     $('joinBtn').disabled = false; $('joinBtn').textContent = 'Join game';
     if (!res.ok) toast(res.error || 'Could not join.');
   });
 };
-socket.on('joined', ({ code, token }) => {
-  myToken = token; localStorage.setItem('gw-token', token); localStorage.setItem('gw-room', code);
+socket.on('joined', ({ code, token, isHost }) => {
+  if (restoreCancelled) { socket.emit('leaveRoom', () => {}); return; }
+  myToken = token; joinedRoom = true; restoreWanted = true; restoreAttempts = 0;
+  persistSession(code, token, isHost);
+  document.documentElement.classList.remove('restoring');
+  $('reconnect').style.display = 'none';
   history.replaceState(null, '', '?room=' + code);
 });
 $('copyInvite').onclick = async () => {
@@ -475,6 +606,10 @@ function addChat(m){
   $('chat').appendChild(div); $('chat').scrollTop = $('chat').scrollHeight;
 }
 socket.on('chat', addChat);
+socket.on('chatHistory', history => {
+  $('chat').innerHTML = '';
+  (history || []).forEach(addChat);
+});
 function sendGuess(){ const v = $('guessInput').value.trim(); if (!v) return; socket.emit('guess', v); $('guessInput').value=''; }
 $('guessBtn').onclick = sendGuess;
 $('guessInput').addEventListener('keydown', e => { if (e.key==='Enter') sendGuess(); });
@@ -504,6 +639,13 @@ function renderMasked(el, masked){
 }
 socket.on('state', s => {
   state = s;
+  if (s.serverNow) serverOffset = s.serverNow - Date.now();
+  document.documentElement.classList.remove('restoring');
+  $('reconnect').style.display = 'none';
+  if (savedSession && savedSession.code === s.code && myToken &&
+      savedSession.isHost !== (s.hostToken === myToken)) {
+    persistSession(s.code, myToken, s.hostToken === myToken);
+  }
   $('home').classList.add('hidden');
   const inLobby = s.phase === 'lobby';
   $('lobby').classList.toggle('hidden', !inLobby);
@@ -539,7 +681,7 @@ socket.on('state', s => {
     $('wordCount').textContent = `${wordTotal}টি শব্দ • ${letterTotal}টি অক্ষর`;
   } else {
     $('wordDisplay').textContent =
-      s.phase==='choosing' ? (s.drawerToken===myToken ? 'Pick your word 👇' : 'Drawer is choosing…') :
+      s.phase==='choosing' ? (s.drawerToken===myToken ? 'Pick your word 👇' : (s.paused ? 'Drawer reconnecting… 🔄' : 'Drawer is choosing…')) :
       s.phase==='drawing' ? 'Draw: ' + s.word :
       s.phase==='reveal' && s.lastReveal ? 'Word: ' + (s.lastReveal.word || '—') : '';
     $('wordCount').textContent = '';
@@ -559,19 +701,22 @@ socket.on('state', s => {
     $('againBtn').classList.toggle('hidden', s.hostToken!==myToken);
   }
   // Only the current drawer sees the tools + colours (while choosing/drawing).
-  // Everyone else gets blank space there — visibility:hidden keeps the layout
-  // height, so the canvas doesn't jump when roles change between turns.
+  // For everyone else they collapse completely (display:none) so no empty
+  // gap is left under the canvas — chat/input move straight up. Canvas
+  // coordinates are mapped via getBoundingClientRect scaling, so the
+  // surrounding layout change never affects drawing positions.
   const toolsVisible = s.drawerToken === myToken && (s.phase === 'choosing' || s.phase === 'drawing');
-  $('tools').classList.toggle('toolsBlank', !toolsVisible);
-  $('palette').classList.toggle('toolsBlank', !toolsVisible);
+  $('tools').classList.toggle('toolsHidden', !toolsVisible);
+  $('palette').classList.toggle('toolsHidden', !toolsVisible);
   $('tools').setAttribute('aria-hidden', String(!toolsVisible));
   $('palette').setAttribute('aria-hidden', String(!toolsVisible));
   $('guessInput').placeholder = s.drawerToken===myToken ? 'You are drawing — no guessing!' : 'Type your guess here…';
   updateUndoBtn();
 });
 setInterval(() => {
+  if (state && state.paused) { $('timer').textContent = '⏸ 🔄'; $('timer').classList.remove('low'); return; }
   if (!state || !state.deadline) { $('timer').textContent='--'; return; }
-  const left = Math.max(0, Math.ceil((state.deadline - Date.now())/1000));
+  const left = Math.max(0, Math.ceil((state.deadline - (Date.now() + serverOffset))/1000));
   $('timer').textContent = '⏱ ' + left + 's';
   $('timer').classList.toggle('low', left <= 10);
 }, 250);

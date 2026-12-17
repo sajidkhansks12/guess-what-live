@@ -1,0 +1,294 @@
+const express = require('express');
+const http = require('http');
+const path = require('path');
+const { Server } = require('socket.io');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+const PORT = process.env.PORT || 3000;
+
+const fs = require('fs');
+// Serve the game from public/, or from the project root if a phone upload
+// flattened the folder structure (common with GitHub's mobile uploader).
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('/', (req, res) => {
+  const inPublic = path.join(__dirname, 'public', 'index.html');
+  const inRoot = path.join(__dirname, 'index.html');
+  res.sendFile(fs.existsSync(inPublic) ? inPublic : inRoot);
+});
+app.get('/healthz', (req, res) => res.json({ ok: true, rooms: rooms.size }));
+
+const WORD_PACKS = {
+  classic: ['apple','banana','house','car','tree','fish','bird','cat','dog','sun','moon','star','book','chair','table','phone','computer','bicycle','train','airplane','boat','flower','mountain','river','bridge','castle','guitar','piano','camera','clock','key','door','window','hat','shoe','ball','kite','snowman','rainbow','butterfly','elephant','giraffe','penguin','turtle','spider','snake','frog','monkey','lion','tiger','bear','rabbit','duck','chicken','cow','horse','pizza','burger','cake','ice cream','coffee','egg','cheese','carrot','umbrella','glasses','toothbrush','scissors','balloon','candle','gift','crown','diamond','rocket','robot','ghost','pirate','wizard','dragon','mermaid','superhero','tent','campfire','beach','island','volcano','waterfall','lighthouse','windmill','tractor','bus','helicopter','submarine','skateboard','football','basketball','tennis','swimming','dancing','singing','sleeping','fishing','cooking','reading'],
+  animals: ['elephant','giraffe','penguin','kangaroo','panda','koala','zebra','hippopotamus','crocodile','octopus','jellyfish','seahorse','flamingo','peacock','owl','eagle','shark','whale','dolphin','turtle','frog','snake','spider','butterfly','bee','ant','snail','crab','lobster','squirrel','fox','wolf','bear','deer','camel','donkey','goat','sheep','pig','duck','chicken','parrot','monkey','gorilla','cheetah','leopard','rhino','buffalo','crocodile','alligator','hedgehog','raccoon','skunk','beaver','otter','seal','walrus','polar bear','reindeer','moose','bat','mouse','rat','hamster','rabbit','cat','dog','horse','cow','lion','tiger'],
+  food: ['pizza','burger','biryani','sushi','pasta','noodles','sandwich','hot dog','taco','burrito','salad','soup','steak','fried chicken','french fries','popcorn','donut','cupcake','pancake','waffle','ice cream','chocolate','candy','lollipop','apple','banana','orange','grapes','watermelon','pineapple','strawberry','mango','lemon','carrot','potato','tomato','onion','garlic','chili','egg','cheese','bread','butter','milk','coffee','tea','juice','soda','cake','pie','cookie','brownie','muffin','croissant','pretzel','bagel','omelette','curry','kebab','samosa','dumpling','ramen','salmon','shrimp','crab','lobster'],
+  bangla: ['rickshaw','biryani','monsoon','ilish','samosa','fuchka','jhalmuri','mishti','rosogolla','sari','lungi','panjabi','dhaka','cox bazar','saint martin','sundarbans','royal bengal tiger','padma river','jamuna','boat','paddy field','mango','jackfruit','lychee','coconut','banana leaf','tea garden','bamboo','clay pot','kite festival','pohela boishakh','eid','durga puja','cricket','football','carrom','ludo','adda','cha','singara','pitha','hilsa fish','betel leaf','palm tree','rain','umbrella','ceiling fan','load shedding','traffic jam','bus','train','launch','ferry','village','pond','mosque','temple','school','bazaar','hawkers','rickshaw puller','farmer','fisherman','weaver','pottery','nakshi kantha','jamdani','muslin','terracotta']
+};
+
+const rooms = new Map();
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function makeCode() {
+  let code;
+  do { code = Array.from({length:6}, () => CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)]).join(''); }
+  while (rooms.has(code));
+  return code;
+}
+function cleanName(n) { return String(n || 'Player').trim().slice(0, 16) || 'Player'; }
+function cleanColor(c) { return /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#e63946'; }
+function norm(s) { return String(s||'').toLowerCase().trim().replace(/\s+/g,' '); }
+function levenshtein(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>1)return 9;const d=Array.from({length:m+1},(_,i)=>[i,...Array(n).fill(0)]);for(let j=0;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n];}
+
+function newRoom(code, settings) {
+  return {
+    code, hostToken: null, players: [], // {token,name,color,score,connected,socketId}
+    settings: sanitizeSettings(settings),
+    phase: 'lobby', round: 1, turnIdx: 0, drawerToken: null,
+    word: null, choices: [], guessed: new Set(), ops: [],
+    deadline: null, startedAt: null, timer: null, usedWords: new Set(),
+    lastReveal: null, emptySince: null
+  };
+}
+function sanitizeSettings(s = {}) {
+  return {
+    rounds: Math.min(5, Math.max(1, parseInt(s.rounds) || 3)),
+    drawTime: Math.min(180, Math.max(10, parseInt(s.drawTime) || 80)),
+    wordPack: WORD_PACKS[s.wordPack] ? s.wordPack : 'classic'
+  };
+}
+function playerByToken(room, token) { return room.players.find(p => p.token === token); }
+function connectedPlayers(room) { return room.players.filter(p => p.connected); }
+
+function maskedWord(room) {
+  if (!room.word) return '';
+  const elapsed = room.startedAt ? (Date.now() - room.startedAt) / 1000 : 0;
+  const frac = elapsed / room.settings.drawTime;
+  const letters = room.word.split('');
+  const revealCount = frac > 0.75 ? 2 : frac > 0.5 ? 1 : 0;
+  // deterministic hint positions
+  const idxs = letters.map((c,i)=>c!==' '?i:-1).filter(i=>i>=0);
+  const hints = new Set();
+  for (let k = 0; k < revealCount && idxs.length > 2; k++) hints.add(idxs[Math.floor((k+1)*idxs.length/(revealCount+1))]);
+  return letters.map((c,i)=> c===' ' ? ' ' : (hints.has(i) ? c : '_')).join(' ');
+}
+
+function publicState(room, forToken) {
+  const isDrawer = room.drawerToken === forToken;
+  return {
+    code: room.code, phase: room.phase, settings: room.settings,
+    hostToken: room.hostToken, round: room.round, drawerToken: room.drawerToken,
+    players: room.players.map(p => ({ token:p.token, name:p.name, color:p.color, score:p.score, connected:p.connected, guessed: room.guessed.has(p.token), isHost: p.token===room.hostToken, isDrawer: p.token===room.drawerToken })),
+    word: (isDrawer || room.phase==='reveal' || room.phase==='finished') ? room.word : null,
+    masked: room.phase==='drawing' ? maskedWord(room) : '',
+    choices: (isDrawer && room.phase==='choosing') ? room.choices : [],
+    deadline: room.deadline, serverNow: Date.now(),
+    lastReveal: room.lastReveal,
+    you: forToken
+  };
+}
+function broadcast(room) {
+  for (const p of room.players) {
+    if (p.connected && p.socketId) io.to(p.socketId).emit('state', publicState(room, p.token));
+  }
+}
+function chat(room, msg) { io.to(room.code).emit('chat', msg); }
+function systemChat(room, text) { chat(room, { system:true, text, ts:Date.now() }); }
+
+function pickChoices(room) {
+  const pack = WORD_PACKS[room.settings.wordPack];
+  const avail = pack.filter(w => !room.usedWords.has(w));
+  const pool = avail.length >= 3 ? avail : pack;
+  const out = [];
+  while (out.length < 3) { const w = pool[Math.floor(Math.random()*pool.length)]; if (!out.includes(w)) out.push(w); }
+  return out;
+}
+
+function startTurn(room) {
+  const order = room.players.filter(p => p.connected);
+  if (order.length < 2) { room.phase='lobby'; room.drawerToken=null; broadcast(room); return; }
+  if (room.turnIdx >= order.length) { room.turnIdx = 0; room.round++; }
+  if (room.round > room.settings.rounds) return finishGame(room);
+  const drawer = order[room.turnIdx];
+  room.drawerToken = drawer.token;
+  room.phase = 'choosing';
+  room.word = null; room.guessed = new Set(); room.ops = [];
+  room.choices = pickChoices(room);
+  room.deadline = Date.now() + 15000;
+  io.to(room.code).emit('canvasClear');
+  systemChat(room, `Round ${room.round} — ${drawer.name} is choosing a word…`);
+  broadcast(room);
+}
+function beginDrawing(room, word) {
+  room.word = word; room.usedWords.add(word);
+  room.phase = 'drawing'; room.choices = [];
+  room.startedAt = Date.now();
+  room.deadline = Date.now() + room.settings.drawTime * 1000;
+  const drawer = playerByToken(room, room.drawerToken);
+  systemChat(room, `${drawer ? drawer.name : 'Someone'} is drawing! Guess in the chat.`);
+  broadcast(room);
+}
+function endTurn(room, reason) {
+  if (room.phase !== 'drawing' && room.phase !== 'choosing') return;
+  const drawer = playerByToken(room, room.drawerToken);
+  const guessers = room.players.filter(p => p.token !== room.drawerToken && room.guessed.has(p.token));
+  if (drawer && guessers.length) drawer.score += Math.min(150, guessers.length * 50);
+  room.lastReveal = { word: room.word, drawerName: drawer ? drawer.name : '', guessedCount: guessers.length, reason: reason || 'time' };
+  room.phase = 'reveal'; room.deadline = Date.now() + 4000;
+  systemChat(room, room.word ? `The word was "${room.word}". ${guessers.length} player(s) guessed it.` : 'Turn skipped.');
+  broadcast(room);
+}
+function nextTurn(room) {
+  room.turnIdx++;
+  const order = room.players.filter(p => p.connected);
+  if (room.turnIdx >= order.length) { room.turnIdx = 0; room.round++; }
+  if (room.round > room.settings.rounds) return finishGame(room);
+  startTurn(room);
+}
+function finishGame(room) {
+  room.phase = 'finished'; room.drawerToken = null; room.deadline = null;
+  systemChat(room, 'Game over! 🏆');
+  broadcast(room);
+}
+
+// room ticker: deadlines, hints, cleanup
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of rooms) {
+    if (connectedPlayers(room).length === 0) {
+      if (!room.emptySince) room.emptySince = now;
+      if (now - room.emptySince > 5*60*1000) { rooms.delete(code); continue; }
+    } else room.emptySince = null;
+    if (room.deadline && now >= room.deadline) {
+      if (room.phase === 'choosing') beginDrawing(room, room.choices[0]);
+      else if (room.phase === 'drawing') endTurn(room, 'time');
+      else if (room.phase === 'reveal') nextTurn(room);
+    } else if (room.phase === 'drawing') {
+      broadcast(room); // refresh masked hints + timer sync
+    }
+  }
+}, 1000);
+
+io.on('connection', (socket) => {
+  let myRoom = null, myToken = null;
+
+  function joinRoom(room, name, color, token) {
+    myRoom = room;
+    let player = token ? playerByToken(room, token) : null;
+    if (!player) {
+      player = { token: token || Math.random().toString(36).slice(2) + Date.now().toString(36), name: cleanName(name), color: cleanColor(color), score: 0, connected: true, socketId: socket.id };
+      room.players.push(player);
+      if (!room.hostToken) room.hostToken = player.token;
+    } else {
+      player.connected = true; player.socketId = socket.id;
+      if (name) player.name = cleanName(name);
+      if (color) player.color = cleanColor(color);
+    }
+    myToken = player.token;
+    socket.join(room.code);
+    socket.emit('joined', { code: room.code, token: myToken });
+    socket.emit('canvasSync', room.ops);
+    systemChat(room, `${player.name} joined the game.`);
+    broadcast(room);
+    return player;
+  }
+
+  socket.on('createRoom', ({ name, color, settings, token } = {}, ack) => {
+    const room = newRoom(makeCode(), settings);
+    rooms.set(room.code, room);
+    const p = joinRoom(room, name, color, token);
+    room.hostToken = p.token; broadcast(room);
+    if (ack) ack({ ok:true, code: room.code, token: myToken });
+  });
+
+  socket.on('joinRoom', ({ code, name, color, token } = {}, ack) => {
+    const room = rooms.get(String(code||'').trim().toUpperCase());
+    if (!room) { if (ack) ack({ ok:false, error:'Room not found. Check the code — the host must keep the game open.' }); return; }
+    if (room.players.length >= 12 && !playerByToken(room, token)) { if (ack) ack({ ok:false, error:'Room is full (12 players).' }); return; }
+    joinRoom(room, name, color, token);
+    if (ack) ack({ ok:true, code: room.code, token: myToken });
+  });
+
+  socket.on('updateSettings', (settings) => {
+    if (!myRoom || myRoom.hostToken !== myToken || myRoom.phase !== 'lobby') return;
+    myRoom.settings = sanitizeSettings({ ...myRoom.settings, ...settings });
+    broadcast(myRoom);
+  });
+
+  socket.on('startGame', () => {
+    if (!myRoom || myRoom.hostToken !== myToken) return;
+    if (connectedPlayers(myRoom).length < 2) { socket.emit('toast', 'Need at least 2 players to start. Invite friends with the link!'); return; }
+    myRoom.players.forEach(p => p.score = 0);
+    myRoom.round = 1; myRoom.turnIdx = 0; myRoom.usedWords = new Set(); myRoom.lastReveal = null;
+    startTurn(myRoom);
+  });
+
+  socket.on('chooseWord', (word) => {
+    if (!myRoom || myRoom.phase !== 'choosing' || myRoom.drawerToken !== myToken) return;
+    if (!myRoom.choices.includes(word)) return;
+    beginDrawing(myRoom, word);
+  });
+
+  socket.on('drawOp', (op) => {
+    if (!myRoom || myRoom.phase !== 'drawing' || myRoom.drawerToken !== myToken || !op || typeof op !== 'object') return;
+    if (op.type === 'clear') { myRoom.ops = []; }
+    else if (op.type === 'undo') { myRoom.ops.pop(); }
+    else { if (myRoom.ops.length < 5000) myRoom.ops.push(op); }
+    socket.to(myRoom.code).emit('drawOp', op);
+  });
+
+  socket.on('guess', (text) => {
+    if (!myRoom || !text) return;
+    const me = playerByToken(myRoom, myToken); if (!me) return;
+    const guess = String(text).slice(0, 80);
+    if (myRoom.phase === 'drawing' && myRoom.drawerToken !== myToken && !myRoom.guessed.has(myToken)) {
+      if (norm(guess) === norm(myRoom.word)) {
+        myRoom.guessed.add(myToken);
+        const remainFrac = Math.max(0, (myRoom.deadline - Date.now()) / (myRoom.settings.drawTime*1000));
+        const pts = 100 + Math.round(400 * remainFrac);
+        me.score += pts;
+        systemChat(myRoom, `🎉 ${me.name} guessed the word! +${pts} points`);
+        broadcast(myRoom);
+        const guessersLeft = connectedPlayers(myRoom).filter(p => p.token !== myRoom.drawerToken && !myRoom.guessed.has(p.token));
+        if (guessersLeft.length === 0) endTurn(myRoom, 'all-guessed');
+        return;
+      }
+      if (levenshtein(norm(guess), norm(myRoom.word)) === 1) {
+        socket.emit('chat', { system:true, text:`"${guess}" is very close! 🔥`, ts:Date.now() });
+      }
+    }
+    // don't leak the word from drawer/guessed players
+    if (myRoom.phase === 'drawing' && norm(guess) === norm(myRoom.word) && (myRoom.drawerToken === myToken || myRoom.guessed.has(myToken))) {
+      socket.emit('chat', { system:true, text:'Shh — you already know the word! 🤫', ts:Date.now() });
+      return;
+    }
+    chat(myRoom, { name: me.name, color: me.color, text: guess, ts: Date.now(), guessed: myRoom.guessed.has(myToken) });
+  });
+
+  socket.on('playAgain', () => {
+    if (!myRoom || myRoom.hostToken !== myToken) return;
+    myRoom.phase = 'lobby'; myRoom.round = 1; myRoom.turnIdx = 0; myRoom.drawerToken = null; myRoom.word = null; myRoom.lastReveal = null;
+    myRoom.players.forEach(p => p.score = 0);
+    broadcast(myRoom);
+  });
+
+  socket.on('disconnect', () => {
+    if (!myRoom) return;
+    const me = playerByToken(myRoom, myToken);
+    if (me) { me.connected = false; me.socketId = null; systemChat(myRoom, `${me.name} left.`); }
+    // host transfer
+    if (myRoom.hostToken === myToken) {
+      const next = connectedPlayers(myRoom)[0];
+      if (next) { myRoom.hostToken = next.token; systemChat(myRoom, `${next.name} is now the host.`); }
+    }
+    if (myRoom.drawerToken === myToken && (myRoom.phase === 'drawing' || myRoom.phase === 'choosing')) {
+      endTurn(myRoom, 'drawer-left');
+    }
+    if (connectedPlayers(myRoom).length < 2 && myRoom.phase !== 'lobby' && myRoom.phase !== 'finished') {
+      // keep state; game resumes/continues when players return, reveal timer still runs
+    }
+    broadcast(myRoom);
+  });
+});
+
+server.listen(PORT, () => console.log(`Guess What!!! live server on port ${PORT}`));

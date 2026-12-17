@@ -20,11 +20,36 @@ app.get('/', (req, res) => {
 app.get('/healthz', (req, res) => res.json({ ok: true, rooms: rooms.size }));
 
 const WORD_PACKS = {
-  classic: ['apple','banana','house','car','tree','fish','bird','cat','dog','sun','moon','star','book','chair','table','phone','computer','bicycle','train','airplane','boat','flower','mountain','river','bridge','castle','guitar','piano','camera','clock','key','door','window','hat','shoe','ball','kite','snowman','rainbow','butterfly','elephant','giraffe','penguin','turtle','spider','snake','frog','monkey','lion','tiger','bear','rabbit','duck','chicken','cow','horse','pizza','burger','cake','ice cream','coffee','egg','cheese','carrot','umbrella','glasses','toothbrush','scissors','balloon','candle','gift','crown','diamond','rocket','robot','ghost','pirate','wizard','dragon','mermaid','superhero','tent','campfire','beach','island','volcano','waterfall','lighthouse','windmill','tractor','bus','helicopter','submarine','skateboard','football','basketball','tennis','swimming','dancing','singing','sleeping','fishing','cooking','reading'],
-  animals: ['elephant','giraffe','penguin','kangaroo','panda','koala','zebra','hippopotamus','crocodile','octopus','jellyfish','seahorse','flamingo','peacock','owl','eagle','shark','whale','dolphin','turtle','frog','snake','spider','butterfly','bee','ant','snail','crab','lobster','squirrel','fox','wolf','bear','deer','camel','donkey','goat','sheep','pig','duck','chicken','parrot','monkey','gorilla','cheetah','leopard','rhino','buffalo','crocodile','alligator','hedgehog','raccoon','skunk','beaver','otter','seal','walrus','polar bear','reindeer','moose','bat','mouse','rat','hamster','rabbit','cat','dog','horse','cow','lion','tiger'],
-  food: ['pizza','burger','biryani','sushi','pasta','noodles','sandwich','hot dog','taco','burrito','salad','soup','steak','fried chicken','french fries','popcorn','donut','cupcake','pancake','waffle','ice cream','chocolate','candy','lollipop','apple','banana','orange','grapes','watermelon','pineapple','strawberry','mango','lemon','carrot','potato','tomato','onion','garlic','chili','egg','cheese','bread','butter','milk','coffee','tea','juice','soda','cake','pie','cookie','brownie','muffin','croissant','pretzel','bagel','omelette','curry','kebab','samosa','dumpling','ramen','salmon','shrimp','crab','lobster'],
-  bangla: ['rickshaw','biryani','monsoon','ilish','samosa','fuchka','jhalmuri','mishti','rosogolla','sari','lungi','panjabi','dhaka','cox bazar','saint martin','sundarbans','royal bengal tiger','padma river','jamuna','boat','paddy field','mango','jackfruit','lychee','coconut','banana leaf','tea garden','bamboo','clay pot','kite festival','pohela boishakh','eid','durga puja','cricket','football','carrom','ludo','adda','cha','singara','pitha','hilsa fish','betel leaf','palm tree','rain','umbrella','ceiling fan','load shedding','traffic jam','bus','train','launch','ferry','village','pond','mosque','temple','school','bazaar','hawkers','rickshaw puller','farmer','fisherman','weaver','pottery','nakshi kantha','jamdani','muslin','terracotta']
+  classic: {
+    easy: ["apple", "banana", "house", "car", "tree", "fish", "bird", "cat", "dog", "sun", "moon", "star", "book", "chair", "table", "phone", "boat", "flower", "key", "door", "window", "hat", "shoe", "ball", "kite", "egg", "cake", "bus", "rain", "snow", "fire", "milk", "bread", "hand", "eye", "nose", "foot", "baby", "king", "queen", "heart", "gift", "smile", "clock", "cup", "bed", "box", "bag", "map", "ring"],
+    medium: ["bicycle", "train", "airplane", "mountain", "river", "bridge", "castle", "guitar", "piano", "camera", "snowman", "rainbow", "butterfly", "elephant", "giraffe", "penguin", "turtle", "spider", "monkey", "ice cream", "umbrella", "glasses", "toothbrush", "scissors", "balloon", "candle", "crown", "diamond", "rocket", "robot", "ghost", "pirate", "wizard", "dragon", "tent", "campfire", "beach", "island", "volcano", "tractor", "helicopter", "skateboard", "football", "basketball", "tennis", "swimming", "dancing", "singing", "sleeping", "fishing", "cooking"],
+    hard: ["computer", "lighthouse", "windmill", "submarine", "mermaid", "superhero", "waterfall", "telescope", "microscope", "binoculars", "compass", "backpack", "suitcase", "passport", "orchestra", "violin", "trumpet", "saxophone", "drum kit", "chessboard", "roller coaster", "ferris wheel", "hot air balloon", "parachute", "astronaut", "satellite", "dinosaur", "earthquake", "tornado", "hurricane", "lightning", "thunderstorm", "snowflake", "glacier", "desert island", "treasure map", "pirate ship", "haunted house", "treehouse", "suspension bridge", "skyscraper", "cathedral", "pyramid", "statue of liberty", "eiffel tower", "great wall", "taj mahal", "wind turbine", "solar panel", "fire truck"],
+  },
+  animals: {
+    easy: ["cat", "dog", "fish", "bird", "duck", "cow", "horse", "pig", "goat", "sheep", "frog", "snake", "bear", "lion", "tiger", "monkey", "rabbit", "mouse", "bee", "ant", "snail", "crab", "fox", "deer", "camel", "donkey", "chicken", "parrot", "panda", "koala", "zebra", "owl", "eagle", "shark", "whale", "turtle", "spider", "butterfly", "penguin", "giraffe"],
+    medium: ["elephant", "kangaroo", "crocodile", "dolphin", "squirrel", "wolf", "cheetah", "leopard", "gorilla", "buffalo", "hedgehog", "raccoon", "otter", "seal", "walrus", "reindeer", "moose", "hamster", "peacock", "lobster", "beaver", "skunk", "bat", "rat", "rhino", "alligator", "polar bear", "chimpanzee", "orangutan", "sloth", "armadillo", "porcupine", "meerkat", "lemur", "hyena", "jackal", "lynx", "panther", "jaguar", "ostrich"],
+    hard: ["hippopotamus", "platypus", "axolotl", "chameleon", "pangolin", "narwhal", "beluga", "manatee", "quokka", "wombat", "echidna", "kiwi", "puffin", "toucan", "macaw", "vulture", "falcon", "pelican", "stork", "heron", "mantis", "grasshopper", "caterpillar", "dragonfly", "ladybug", "scorpion", "tarantula", "squid", "starfish", "sea urchin", "clownfish", "angelfish", "hammerhead shark", "stingray", "eel", "piranha", "chinchilla", "ferret", "mongoose", "octopus"],
+  },
+  food: {
+    easy: ["pizza", "burger", "cake", "egg", "cheese", "bread", "milk", "coffee", "tea", "juice", "apple", "banana", "orange", "mango", "lemon", "carrot", "potato", "tomato", "onion", "soup", "salad", "pasta", "noodles", "sandwich", "taco", "donut", "candy", "cookie", "pie", "rice", "chicken", "fish fry", "hot dog", "ice cream", "popcorn", "chocolate", "curry", "kebab", "samosa", "biscuit"],
+    medium: ["biryani", "sushi", "burrito", "steak", "cupcake", "pancake", "waffle", "lollipop", "grapes", "watermelon", "pineapple", "strawberry", "garlic", "chili", "butter", "soda", "brownie", "muffin", "croissant", "pretzel", "bagel", "omelette", "dumpling", "ramen", "salmon", "shrimp", "crab", "lobster", "french fries", "fried chicken", "milkshake", "smoothie", "pudding", "custard", "jelly", "peanut", "almond", "cashew", "coconut", "avocado"],
+    hard: ["spaghetti", "lasagna", "risotto", "paella", "guacamole", "hummus", "falafel", "shawarma", "quesadilla", "enchilada", "cheesecake", "tiramisu", "macaron", "eclair", "fondue", "gnocchi", "bruschetta", "ceviche", "sashimi", "tempura", "kimchi", "bibimbap", "pad thai", "tom yum", "laksa", "rendang", "satay", "baklava", "churros", "pavlova", "meringue", "apple crumble", "bread pudding", "rice pudding", "custard tart", "mushroom soup", "chicken wings", "grilled cheese", "peanut butter", "cotton candy"],
+  },
+  bangla: {
+    easy: ["rickshaw", "samosa", "fuchka", "mishti", "sari", "lungi", "dhaka", "boat", "mango", "lychee", "coconut", "bamboo", "kite", "eid", "cricket", "football", "carrom", "ludo", "cha", "singara", "pitha", "rain", "umbrella", "bus", "train", "ferry", "village", "pond", "mosque", "temple", "school", "bazaar", "farmer", "fisherman", "pottery", "ilish", "jhalmuri", "panjabi", "jamuna", "launch", "palm tree", "ceiling fan", "tea garden", "clay pot", "betel leaf"],
+    medium: ["biryani", "monsoon", "rosogolla", "cox bazar", "sundarbans", "padma river", "paddy field", "jackfruit", "banana leaf", "kite festival", "durga puja", "load shedding", "traffic jam", "hawkers", "rickshaw puller", "weaver", "nakshi kantha", "terracotta", "gamcha", "topi", "salwar kameez", "kurta", "mustard oil", "turmeric", "brinjal", "pumpkin", "bottle gourd", "date palm", "sugarcane", "jute", "norwester", "haor", "beel", "char land", "embankment", "cyclone shelter", "shital pati", "betel nut", "monsoon rain", "river boat", "tea stall", "bamboo bridge", "clay oven", "fish market", "mango orchard"],
+    hard: ["royal bengal tiger", "pohela boishakh", "jamdani", "muslin", "saint martin", "mangrove forest", "river erosion", "floodplain", "baul singer", "ektara", "dotara", "harmonium", "tabla", "alpana", "mehndi", "gaye holud", "ahsan manzil", "lalbagh fort", "jatiya sangsad", "shaheed minar", "aparajeyo bangla", "curzon hall", "dhakeshwari temple", "star mosque", "sixty dome mosque", "paharpur", "mahasthangarh", "mainamati", "kuakata", "sajek valley", "bandarban", "rangamati", "kaptai lake", "jaflong", "ratargul", "tanguar haor", "hakaluki haor", "lawachara", "nafakhum", "boga lake", "keokradong", "chera dwip", "teknaf", "inani beach", "himchari", "patenga", "sadarghat"],
+  },
 };
+const DIFFICULTIES = ['easy', 'medium', 'hard', 'mixed'];
+// Words for a pack + difficulty. 'mixed' (default) = every word in the
+// pack, exactly the old behaviour. Bangla Mix works at every level.
+function packWords(wordPack, difficulty) {
+  const pack = WORD_PACKS[wordPack] || WORD_PACKS.classic;
+  if (difficulty === 'easy' || difficulty === 'medium' || difficulty === 'hard')
+    return pack[difficulty];
+  return [...pack.easy, ...pack.medium, ...pack.hard];
+}
 
 const rooms = new Map();
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -84,6 +109,7 @@ function sanitizeSettings(s = {}) {
     rounds: Math.min(5, Math.max(1, parseInt(s.rounds) || 3)),
     drawTime: Math.min(180, Math.max(10, parseInt(s.drawTime) || 80)),
     wordPack: WORD_PACKS[s.wordPack] ? s.wordPack : 'classic',
+    difficulty: DIFFICULTIES.includes(s.difficulty) ? s.difficulty : 'mixed',
     hints
   };
 }
@@ -212,8 +238,9 @@ function chat(room, msg) {
 function systemChat(room, text) { chat(room, { system:true, text, ts:Date.now() }); }
 
 function pickChoices(room) {
-  const pack = WORD_PACKS[room.settings.wordPack];
+  const pack = packWords(room.settings.wordPack, room.settings.difficulty);
   const avail = pack.filter(w => !room.usedWords.has(w));
+  // No repeats within a game until the chosen difficulty bucket runs out.
   const pool = avail.length >= 3 ? avail : pack;
   const out = [];
   while (out.length < 3) { const w = pool[Math.floor(Math.random()*pool.length)]; if (!out.includes(w)) out.push(w); }

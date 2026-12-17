@@ -23,21 +23,42 @@
   .colors{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
   .swatch{width:38px;height:38px;border-radius:50%;border:3px solid #222;cursor:pointer;padding:0;box-shadow:none;margin:0}
   .swatch.sel{outline:3px solid #222;outline-offset:2px;transform:scale(1.12)}
+  /* avatar builder */
+  .avatarBuilder{display:flex;gap:10px;align-items:flex-start;margin-top:6px}
+  .avatarPreview{flex:0 0 auto;width:92px;height:92px;background:#fff7e6;border:3px solid #222;border-radius:16px;display:flex;align-items:center;justify-content:center}
+  .avatarOpts{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  .avatarRow{display:flex;align-items:center;gap:6px}
+  .avatarRow .rowLabel{flex:0 0 22px;text-align:center;font-size:16px}
+  .avatarRow .opts{display:flex;gap:6px;overflow-x:auto;padding:3px 2px;scrollbar-width:none}
+  .avatarRow .opts::-webkit-scrollbar{display:none}
+  .avatarOpt{flex:0 0 auto;width:44px;height:44px;border:2px solid #ccc;border-radius:12px;background:#fff;cursor:pointer;padding:2px;box-shadow:none;margin:0;display:flex;align-items:center;justify-content:center}
+  .avatarOpt.sel{border-color:#222;outline:2px solid #222;outline-offset:1px;background:#fff7e6}
+  .avatarOpt.colorOpt{border-radius:50%;width:34px;height:34px}
+  #avatarDice{flex:0 0 auto;width:48px;height:48px;border-radius:14px;font-size:24px;padding:0;margin-top:0;background:#ffd166}
+  .chipAvatar{display:inline-flex;flex:0 0 auto}
+  .chatAvatar{display:inline-flex;vertical-align:-6px;margin-right:4px}
+  .podiumAvatar{display:inline-flex;vertical-align:-10px;margin-right:4px}
   .note{font-size:13px;color:#666;text-align:center;margin-top:10px;line-height:1.5}
   .hidden{display:none!important}
   .code{font-size:34px;font-weight:900;letter-spacing:6px;text-align:center;background:#fff7e6;border:3px dashed #222;border-radius:14px;padding:8px}
   .players{display:flex;flex-wrap:wrap;gap:8px}
-  .chip{display:flex;align-items:center;gap:7px;background:#f4f4f4;border:2px solid #222;border-radius:999px;padding:5px 12px 5px 6px;font-weight:700;font-size:14px}
+  .chip{display:flex;align-items:center;gap:7px;background:#f4f4f4;border:2px solid #222;border-radius:999px;padding:3px 12px 3px 4px;font-weight:700;font-size:14px}
   .chip .dot{width:20px;height:20px;border-radius:50%;border:2px solid #222}
   .chip.off{opacity:.4}.chip.guessed{background:#d3f9d8}.chip.drawer{background:#fff3bf}
   .topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:16px;flex-wrap:wrap}
-  .word{font-size:clamp(20px,6vw,30px);letter-spacing:3px;text-align:center;font-weight:900;margin:6px 0;min-height:36px;word-break:break-word}
+  .word{font-size:clamp(20px,6vw,30px);letter-spacing:3px;text-align:center;font-weight:900;margin:6px 0;min-height:36px;word-break:break-word;display:flex;flex-wrap:wrap;justify-content:center;column-gap:.95em;row-gap:2px}
+  /* each word of a multi-word phrase is its own blank group, wide gap between */
+  .wordGroup{white-space:nowrap}
+  .wordCount{text-align:center;font-size:14px;font-weight:700;color:#666;margin:0 0 6px;min-height:18px}
   .timer{font-variant-numeric:tabular-nums;background:#222;color:#fff;border-radius:10px;padding:3px 12px}
   .timer.low{background:#e63946}
   #canvasWrap{background:#fff;border:3px solid #222;border-radius:16px;box-shadow:0 5px 0 #222;overflow:hidden;touch-action:none}
   canvas{display:block;width:100%;height:auto;background:#fff}
   .tools{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
-  .tools button{width:auto;flex:1;min-width:52px;padding:10px 4px;font-size:15px;margin-top:0;background:#fff}
+  /* guessers: tools + colours fully hidden, space stays blank (height preserved) */
+  .toolsBlank{visibility:hidden;pointer-events:none}
+  .tools button{width:auto;flex:1;min-width:52px;padding:10px 4px;font-size:15px;margin-top:0;background:#fff;touch-action:manipulation}
+  .tools button:disabled{opacity:.35}
   .tools button.sel{background:#ffd166}
   .palette{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;justify-content:center}
   .palette .swatch{width:34px;height:34px}
@@ -66,8 +87,12 @@
       <h2>👑 Host a game</h2>
       <label>Your name</label>
       <input type="text" id="name" maxlength="16" placeholder="e.g. Sajid">
-      <label>Your colour</label>
-      <div class="colors" id="colorPick"></div>
+      <label>Your avatar</label>
+      <div class="avatarBuilder">
+        <div class="avatarPreview" id="avatarPreview" aria-label="Your avatar preview"></div>
+        <div class="avatarOpts" id="avatarOpts"></div>
+        <button type="button" id="avatarDice" title="Random avatar">🎲</button>
+      </div>
       <div class="row">
         <div><label>Rounds</label>
           <select id="rounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
@@ -75,6 +100,8 @@
           <select id="drawTime"><option value="40">40 sec</option><option value="60">60 sec</option><option value="80" selected>80 sec</option><option value="120">120 sec</option></select></div>
         <div><label>Words</label>
           <select id="wordPack"><option value="classic">Classic</option><option value="bangla">Bangla Mix 🇧🇩</option><option value="animals">Animals</option><option value="food">Food</option></select></div>
+        <div><label>Hints</label>
+          <select id="hints"><option value="auto" selected>Auto</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select></div>
       </div>
       <button class="green" id="hostBtn">Host a game → get invite link</button>
     </div>
@@ -93,6 +120,7 @@
       <h2>🎉 Room code</h2>
       <div class="code" id="roomCode">------</div>
       <button class="pink" id="copyInvite">📋 Copy invite + link</button>
+      <p class="note" id="settingsInfo" style="margin-top:0"></p>
       <label>Players joined (<span id="playerCount">0</span>)</label>
       <div class="players" id="lobbyPlayers"></div>
       <div id="hostControls">
@@ -100,6 +128,7 @@
           <div><label>Rounds</label><select id="lRounds"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
           <div><label>Draw time</label><select id="lDrawTime"><option value="40">40s</option><option value="60">60s</option><option value="80">80s</option><option value="120">120s</option></select></div>
           <div><label>Words</label><select id="lWordPack"><option value="classic">Classic</option><option value="bangla">Bangla Mix 🇧🇩</option><option value="animals">Animals</option><option value="food">Food</option></select></div>
+          <div><label>Hints</label><select id="lHints"><option value="auto">Auto</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select></div>
         </div>
         <button class="green" id="startBtn">▶ Start game</button>
       </div>
@@ -112,6 +141,7 @@
     <div class="card" style="padding:12px 16px">
       <div class="topbar"><span id="roundInfo">Round 1</span><span class="timer" id="timer">--</span><span id="drawerInfo"></span></div>
       <div class="word" id="wordDisplay"></div>
+      <div class="wordCount" id="wordCount"></div>
       <div class="players" id="gamePlayers"></div>
     </div>
 
@@ -128,7 +158,7 @@
 
     <!-- canvas first, then pencil/tools, then colours below -->
     <div id="canvasWrap"><canvas id="canvas" width="800" height="600"></canvas></div>
-    <div class="tools" id="tools">
+    <div class="tools toolsBlank" id="tools" aria-hidden="true">
       <button data-tool="pencil" class="sel" title="Pencil">✏️</button>
       <button data-tool="eraser" title="Eraser">🧽</button>
       <button data-tool="fill" title="Fill">🪣</button>
@@ -139,7 +169,7 @@
       <button id="undoBtn" title="Undo">↩️</button>
       <button id="clearBtn" title="Clear">🗑️</button>
     </div>
-    <div class="palette" id="palette"></div>
+    <div class="palette toolsBlank" id="palette" aria-hidden="true"></div>
 
     <div id="chat"></div>
     <div class="guessRow">
@@ -155,15 +185,114 @@
 const $ = id => document.getElementById(id);
 const socket = io();
 let state = null, myToken = localStorage.getItem('gw-token') || null;
-let myColor = localStorage.getItem('gw-color') || '#e63946';
 $('name').value = localStorage.getItem('gw-name') || '';
 
-const PLAYER_COLORS = ['#e63946','#f4841c','#ffd166','#06d6a0','#2a9d8f','#4361ee','#7209b7','#ef476f','#8d6e63','#222222'];
-PLAYER_COLORS.forEach(c => {
-  const b = document.createElement('button'); b.className = 'swatch' + (c===myColor?' sel':''); b.style.background = c;
-  b.onclick = () => { myColor = c; localStorage.setItem('gw-color', c); document.querySelectorAll('#colorPick .swatch').forEach(s=>s.classList.toggle('sel', s===b)); };
-  $('colorPick').appendChild(b);
-});
+// ---------- avatar builder ----------
+// Config is small whitelisted indexes {body,face,glasses,hat}; the server
+// re-validates them. Counts must match AVATAR_LIMITS in server.js.
+const AV_BODY = ['#e63946','#f4841c','#ffd166','#06d6a0','#2a9d8f','#4361ee','#7209b7','#ef476f','#ff8fab','#8d6e63','#adb5bd','#222222','#f1c27d','#e0ac69'];
+const AV_LIMITS = { body: AV_BODY.length, face: 8, glasses: 7, hat: 8 };
+function sanitizeAvatar(a){
+  const idx=(v,max)=> (Number.isInteger(v)&&v>=0&&v<max)?v:0;
+  if(!a||typeof a!=='object') return {body:0,face:0,glasses:0,hat:0};
+  return { body:idx(a.body,AV_LIMITS.body), face:idx(a.face,AV_LIMITS.face),
+           glasses:idx(a.glasses,AV_LIMITS.glasses), hat:idx(a.hat,AV_LIMITS.hat) };
+}
+let myAvatar;
+try { myAvatar = sanitizeAvatar(JSON.parse(localStorage.getItem('gw-avatar')||'null')); }
+catch { myAvatar = sanitizeAvatar(null); }
+if (!localStorage.getItem('gw-avatar')) { // first visit: start from a fun random look
+  const old = AV_BODY.indexOf(localStorage.getItem('gw-color')||'');
+  if (old >= 0) myAvatar.body = old;
+}
+let myColor = AV_BODY[myAvatar.body];
+
+function avFace(f){
+  const eye=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r||3.6}" fill="#222"/>`;
+  const arc=(x,y,flip)=>`<path d="M${x-5} ${y} Q${x} ${y+(flip?5:-5)} ${x+5} ${y}" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/>`;
+  const smile=`<path d="M40 62 Q50 71 60 62" fill="none" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>`;
+  const heart=(x,y)=>`<path d="M${x} ${y+4} C${x-7} ${y-3} ${x-3} ${y-8} ${x} ${y-3} C${x+3} ${y-8} ${x+7} ${y-3} ${x} ${y+4}Z" fill="#ef476f"/>`;
+  const star=(x,y)=>`<path d="M${x} ${y-7} L${x+2} ${y-2} L${x+7} ${y-2} L${x+3} ${y+1.5} L${x+4.5} ${y+6.5} L${x} ${y+3.5} L${x-4.5} ${y+6.5} L${x-3} ${y+1.5} L${x-7} ${y-2} L${x-2} ${y-2}Z" fill="#ffb703" stroke="#222" stroke-width="1.2"/>`;
+  switch(f){
+    case 1: return arc(38,50)+eye(62,50)+smile;                                   // wink
+    case 2: return arc(38,50,1)+arc(62,50,1)+`<circle cx="50" cy="65" r="3.4" fill="none" stroke="#222" stroke-width="2.6"/><text x="72" y="34" font-size="13" font-weight="900" fill="#4361ee">z</text>`; // sleepy
+    case 3: return `<circle cx="38" cy="50" r="6.5" fill="#fff" stroke="#222" stroke-width="2.4"/><circle cx="62" cy="50" r="6.5" fill="#fff" stroke="#222" stroke-width="2.4"/>`+eye(38,50,2.6)+eye(62,50,2.6)+`<ellipse cx="50" cy="66" rx="4.6" ry="5.6" fill="#7f1d1d" stroke="#222" stroke-width="2.2"/>`; // surprised
+    case 4: return heart(38,50)+heart(62,50)+smile;                               // love
+    case 5: return eye(38,48)+eye(62,52)+`<path d="M40 61 Q50 68 60 61" fill="none" stroke="#222" stroke-width="3.2" stroke-linecap="round"/><path d="M45 65 h10 v6 a5 5 0 0 1 -10 0Z" fill="#ff8fab" stroke="#222" stroke-width="2"/>`; // silly tongue
+    case 6: return `<path d="M32 49 h12 M56 49 h12" stroke="#222" stroke-width="3.4" stroke-linecap="round"/>`+eye(38,53,2.8)+eye(62,53,2.8)+`<path d="M42 65 Q52 69 60 63" fill="none" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>`; // cool smirk
+    case 7: return star(38,50)+star(62,50)+`<path d="M39 61 Q50 72 61 61 Q50 66 39 61Z" fill="#fff" stroke="#222" stroke-width="2.6"/>`; // starstruck
+    default: return eye(38,50)+eye(62,50)+smile;                                  // happy
+  }
+}
+function avGlasses(g){
+  const bridge=`<path d="M49 50 h2 M27 48 L18 44 M73 48 L82 44" stroke="#222" stroke-width="3" stroke-linecap="round"/>`;
+  switch(g){
+    case 1: return `<circle cx="38" cy="50" r="11" fill="rgba(255,255,255,.18)" stroke="#222" stroke-width="3.4"/><circle cx="62" cy="50" r="11" fill="rgba(255,255,255,.18)" stroke="#222" stroke-width="3.4"/>`+bridge; // round
+    case 2: return `<rect x="26" y="40" width="24" height="19" rx="4" fill="rgba(255,255,255,.18)" stroke="#4361ee" stroke-width="3.6"/><rect x="50" y="40" width="24" height="19" rx="4" fill="rgba(255,255,255,.18)" stroke="#4361ee" stroke-width="3.6"/><path d="M26 46 L17 42 M74 46 L83 42" stroke="#4361ee" stroke-width="3.4" stroke-linecap="round"/>`; // square blue
+    case 3: return `<path d="M25 42 h26 l-3 14 a6 6 0 0 1 -6 5 h-8 a6 6 0 0 1 -6-5Z" fill="#222"/><path d="M49 42 h26 l-3 14 a6 6 0 0 1 -6 5 h-8 a6 6 0 0 1 -6-5Z" fill="#222"/><path d="M30 46 l7 9 M54 46 l7 9" stroke="#fff" stroke-width="2.6" opacity=".65" stroke-linecap="round"/>`; // sunglasses
+    case 4: { const h=x=>`<path d="M${x} 60 C${x-15} 47 ${x-8} 37 ${x} 44 C${x+8} 37 ${x+15} 47 ${x} 60Z" fill="rgba(239,71,111,.35)" stroke="#ef476f" stroke-width="3.4"/>`;
+      return h(38)+h(62)+`<path d="M49 47 h2" stroke="#ef476f" stroke-width="3.4"/>`; } // heart pink
+    case 5: { const st=x=>`<path d="M${x} 36 L${x+4} 45 L${x+14} 46 L${x+6} 52 L${x+8.5} 62 L${x} 56 L${x-8.5} 62 L${x-6} 52 L${x-14} 46 L${x-4} 45Z" fill="rgba(255,183,3,.3)" stroke="#f4841c" stroke-width="3" stroke-linejoin="round"/>`;
+      return st(38)+st(62); } // star gold
+    case 6: return `<circle cx="62" cy="50" r="11.5" fill="rgba(255,255,255,.18)" stroke="#b8860b" stroke-width="3.4"/><path d="M70 60 Q76 74 70 86" fill="none" stroke="#b8860b" stroke-width="2.2" stroke-dasharray="3 3"/>`; // monocle
+    default: return '';
+  }
+}
+function avHat(h){
+  switch(h){
+    case 1: return `<path d="M24 34 a26 20 0 0 1 52 0Z" fill="#4361ee" stroke="#222" stroke-width="3"/><path d="M70 34 q16-2 18 5 q-10 4-20 1Z" fill="#2f4bd7" stroke="#222" stroke-width="3"/>`; // cap
+    case 2: return `<path d="M50 2 L66 36 L34 36Z" fill="#ef476f" stroke="#222" stroke-width="3" stroke-linejoin="round"/><path d="M42 22 h16 M38 30 h24" stroke="#ffd166" stroke-width="4"/><circle cx="50" cy="4" r="5" fill="#ffd166" stroke="#222" stroke-width="2.4"/>`; // party cone
+    case 3: return `<path d="M30 34 L26 14 L40 24 L50 8 L60 24 L74 14 L70 34Z" fill="#ffd166" stroke="#222" stroke-width="3" stroke-linejoin="round"/><circle cx="50" cy="27" r="3.4" fill="#e63946"/><circle cx="37" cy="28" r="2.6" fill="#4361ee"/><circle cx="63" cy="28" r="2.6" fill="#06d6a0"/>`; // crown
+    case 4: { let petals=''; for(let i=0;i<6;i++){const a=i*Math.PI/3; petals+=`<circle cx="${72+9*Math.cos(a)}" cy="${22+9*Math.sin(a)}" r="6.5" fill="#ff8fab" stroke="#222" stroke-width="2"/>`;}
+      return petals+`<circle cx="72" cy="22" r="5" fill="#ffd166" stroke="#222" stroke-width="2"/>`; } // flower
+    case 5: return `<path d="M50 20 L30 8 a7 9 0 1 0 0 22Z" fill="#ef476f" stroke="#222" stroke-width="2.8"/><path d="M50 20 L70 8 a7 9 0 1 1 0 22Z" fill="#ef476f" stroke="#222" stroke-width="2.8"/><circle cx="50" cy="19" r="5.5" fill="#c9184a" stroke="#222" stroke-width="2.4"/>`; // bow
+    case 6: return `<path d="M23 36 a27 22 0 0 1 54 0Z" fill="#2a9d8f" stroke="#222" stroke-width="3"/><rect x="21" y="33" width="58" height="9" rx="4.5" fill="#1f7a6d" stroke="#222" stroke-width="2.6"/><circle cx="50" cy="12" r="6" fill="#fff" stroke="#222" stroke-width="2.4"/>`; // beanie
+    case 7: return `<ellipse cx="50" cy="10" rx="17" ry="5.5" fill="none" stroke="#ffb703" stroke-width="4"/><path d="M22 20 l2 5 M78 18 l-2 5" stroke="#ffb703" stroke-width="2.6" stroke-linecap="round"/>`; // halo
+    default: return '';
+  }
+}
+function avatarSVG(a, size){
+  const av = sanitizeAvatar(a), body = AV_BODY[av.body];
+  return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">`
+    + `<circle cx="50" cy="55" r="37" fill="${body}" stroke="#222" stroke-width="3.2"/>`
+    + `<ellipse cx="50" cy="74" rx="19" ry="13" fill="#fff" opacity=".35"/>`
+    + `<circle cx="29" cy="62" r="5" fill="#ff8fab" opacity=".55"/><circle cx="71" cy="62" r="5" fill="#ff8fab" opacity=".55"/>`
+    + avFace(av.face) + avGlasses(av.glasses) + avHat(av.hat) + `</svg>`;
+}
+const AV_ROWS = [
+  { key:'body',    label:'🎨', count:AV_LIMITS.body },
+  { key:'face',    label:'😊', count:AV_LIMITS.face },
+  { key:'glasses', label:'👓', count:AV_LIMITS.glasses },
+  { key:'hat',     label:'🎩', count:AV_LIMITS.hat }
+];
+function saveAvatar(){ myColor = AV_BODY[myAvatar.body];
+  localStorage.setItem('gw-avatar', JSON.stringify(myAvatar));
+  localStorage.setItem('gw-color', myColor); }
+function renderBuilder(){
+  $('avatarPreview').innerHTML = avatarSVG(myAvatar, 84);
+  const box = $('avatarOpts'); box.innerHTML = '';
+  AV_ROWS.forEach(row => {
+    const div = document.createElement('div'); div.className = 'avatarRow';
+    div.innerHTML = `<span class="rowLabel">${row.label}</span>`;
+    const opts = document.createElement('div'); opts.className = 'opts';
+    for (let i = 0; i < row.count; i++) {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'avatarOpt' + (row.key==='body' ? ' colorOpt' : '') + (myAvatar[row.key]===i ? ' sel' : '');
+      if (row.key === 'body') b.style.background = AV_BODY[i];
+      else b.innerHTML = avatarSVG({ ...myAvatar, [row.key]: i }, 38);
+      b.title = row.key + ' ' + (i+1);
+      b.onclick = () => { myAvatar[row.key] = i; saveAvatar(); renderBuilder(); };
+      opts.appendChild(b);
+    }
+    div.appendChild(opts); box.appendChild(div);
+  });
+}
+$('avatarDice').onclick = () => {
+  myAvatar = { body:Math.floor(Math.random()*AV_LIMITS.body), face:Math.floor(Math.random()*AV_LIMITS.face),
+               glasses:Math.floor(Math.random()*AV_LIMITS.glasses), hat:Math.floor(Math.random()*AV_LIMITS.hat) };
+  saveAvatar(); renderBuilder();
+};
+saveAvatar(); renderBuilder();
 
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),3500); }
 socket.on('toast', toast);
@@ -176,7 +305,7 @@ socket.on('connect', () => {
   else if (roomParam) { $('joinCode').value = roomParam.toUpperCase(); toast('You were invited! Enter your name and tap Join game.'); }
 });
 function rejoin(code){
-  socket.emit('joinRoom', { code, name: $('name').value, color: myColor, token: myToken }, res => {
+  socket.emit('joinRoom', { code, name: $('name').value, color: myColor, avatar: myAvatar, token: myToken }, res => {
     if (!res.ok) { localStorage.removeItem('gw-room'); }
   });
 }
@@ -184,8 +313,8 @@ function myName(){ const n = $('name').value.trim() || 'Player'; localStorage.se
 
 $('hostBtn').onclick = () => {
   $('hostBtn').disabled = true; $('hostBtn').textContent = 'Creating room… (server may be waking up)';
-  socket.emit('createRoom', { name: myName(), color: myColor, token: myToken,
-    settings: { rounds: $('rounds').value, drawTime: $('drawTime').value, wordPack: $('wordPack').value } }, res => {
+  socket.emit('createRoom', { name: myName(), color: myColor, avatar: myAvatar, token: myToken,
+    settings: { rounds: $('rounds').value, drawTime: $('drawTime').value, wordPack: $('wordPack').value, hints: $('hints').value } }, res => {
     $('hostBtn').disabled = false; $('hostBtn').textContent = 'Host a game → get invite link';
     if (!res.ok) toast('Could not create room. Try again.');
   });
@@ -194,7 +323,7 @@ $('joinBtn').onclick = () => {
   const code = $('joinCode').value.trim().toUpperCase();
   if (!code) return toast('Enter the room code first.');
   $('joinBtn').disabled = true; $('joinBtn').textContent = 'Joining… (server may be waking up)';
-  socket.emit('joinRoom', { code, name: myName(), color: myColor, token: myToken }, res => {
+  socket.emit('joinRoom', { code, name: myName(), color: myColor, avatar: myAvatar, token: myToken }, res => {
     $('joinBtn').disabled = false; $('joinBtn').textContent = 'Join game';
     if (!res.ok) toast(res.error || 'Could not join.');
   });
@@ -210,8 +339,8 @@ $('copyInvite').onclick = async () => {
   try { await navigator.clipboard.writeText(text); toast('Invite + link copied! Paste it to your friends.'); }
   catch { prompt('Copy your invite:', text); }
 };
-['lRounds','lDrawTime','lWordPack'].forEach(id => $(id).onchange = () =>
-  socket.emit('updateSettings', { rounds: $('lRounds').value, drawTime: $('lDrawTime').value, wordPack: $('lWordPack').value }));
+['lRounds','lDrawTime','lWordPack','lHints'].forEach(id => $(id).onchange = () =>
+  socket.emit('updateSettings', { rounds: $('lRounds').value, drawTime: $('lDrawTime').value, wordPack: $('lWordPack').value, hints: $('lHints').value }));
 $('startBtn').onclick = () => socket.emit('startGame');
 $('againBtn').onclick = () => socket.emit('playAgain');
 
@@ -221,6 +350,7 @@ ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 let tool = 'pencil', drawColor = '#222222', brush = 6;
 const SIZES = [3, 6, 12, 22]; let sizeIdx = 1;
 let ops = [], drawing = false, last = null, shapeStart = null, pendingSeg = null;
+let strokeSeq = 0, currentSid = null; // one sid per drawing action (stroke/fill/shape)
 
 const PALETTE = ['#222222','#ffffff','#e63946','#f4841c','#ffd166','#06d6a0','#2a9d8f','#4361ee','#7209b7','#ef476f','#8d6e63','#adb5bd'];
 PALETTE.forEach(c => {
@@ -232,15 +362,37 @@ PALETTE.forEach(c => {
 function setTool(t){ tool = t; document.querySelectorAll('#tools [data-tool]').forEach(b=>b.classList.toggle('sel', b.dataset.tool===t)); }
 document.querySelectorAll('#tools [data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
 $('sizeBtn').onclick = () => { sizeIdx = (sizeIdx+1)%SIZES.length; brush = SIZES[sizeIdx]; $('sizeBtn').textContent = ['•','●','⬤','⚫'][sizeIdx]; };
-$('undoBtn').onclick = () => { if (canDraw()) { ops.pop(); redraw(); socket.emit('drawOp', { type:'undo' }); } };
-$('clearBtn').onclick = () => { if (canDraw()) { ops = []; redraw(); socket.emit('drawOp', { type:'clear' }); } };
+// Pop the last drawing ACTION: a whole stroke (all segments with its sid),
+// a fill/shape, or a clear marker (which restores the cleared drawing).
+function removeLastAction(list){
+  if (!list.length) return null;
+  const lastOp = list[list.length-1];
+  if (lastOp.type === 'clear' || !lastOp.sid) return list.pop();
+  let removed = null;
+  while (list.length && list[list.length-1].sid === lastOp.sid) removed = list.pop();
+  return removed;
+}
+function updateUndoBtn(){ $('undoBtn').disabled = !canDraw() || ops.length === 0; }
+$('undoBtn').onclick = () => {
+  if (!canDraw()) return;
+  const removed = removeLastAction(ops);
+  if (!removed) return;
+  redraw(); updateUndoBtn();
+  socket.emit('drawOp', { type:'undo', sid: removed.sid || null });
+};
+$('clearBtn').onclick = () => {
+  if (!canDraw() || !ops.length || ops[ops.length-1].type === 'clear') return;
+  ops.push({ type:'clear' }); redraw(); updateUndoBtn();
+  socket.emit('drawOp', { type:'clear' });
+};
 
 function canDraw(){ return state && state.phase==='drawing' && state.drawerToken === myToken; }
 function pos(e){ const r = canvas.getBoundingClientRect();
   return { x: Math.round((e.clientX-r.left)*canvas.width/r.width), y: Math.round((e.clientY-r.top)*canvas.height/r.height) }; }
 
 function applyOp(op){
-  if (op.type === 'seg') {
+  if (op.type === 'clear') { ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+  else if (op.type === 'seg') {
     ctx.strokeStyle = op.color; ctx.lineWidth = op.size;
     ctx.beginPath(); ctx.moveTo(op.x1, op.y1); ctx.lineTo(op.x2, op.y2); ctx.stroke();
   } else if (op.type === 'shape') {
@@ -251,7 +403,7 @@ function applyOp(op){
     ctx.stroke();
   } else if (op.type === 'fill') floodFill(op.x, op.y, op.color);
 }
-function redraw(){ ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height); ops.forEach(applyOp); }
+function redraw(){ ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height); ops.forEach(applyOp); updateUndoBtn(); }
 function floodFill(x, y, hex){
   const img = ctx.getImageData(0,0,canvas.width,canvas.height), d = img.data;
   const target = [d[(y*canvas.width+x)*4], d[(y*canvas.width+x)*4+1], d[(y*canvas.width+x)*4+2]];
@@ -274,10 +426,11 @@ canvas.addEventListener('pointerdown', e => {
   if (!canDraw()) return;
   e.preventDefault(); canvas.setPointerCapture(e.pointerId);
   const p = pos(e);
-  if (tool === 'fill') { const op={type:'fill',x:p.x,y:p.y,color:drawColor}; ops.push(op); applyOp(op); socket.emit('drawOp',op); return; }
+  currentSid = 's' + (++strokeSeq) + '-' + Date.now().toString(36);
+  if (tool === 'fill') { const op={type:'fill',sid:currentSid,x:p.x,y:p.y,color:drawColor}; ops.push(op); applyOp(op); updateUndoBtn(); socket.emit('drawOp',op); return; }
   drawing = true; last = p; shapeStart = p;
   if (tool === 'pencil' || tool === 'eraser') {
-    const op={type:'seg',x1:p.x,y1:p.y,x2:p.x,y2:p.y,color:tool==='eraser'?'#ffffff':drawColor,size:tool==='eraser'?brush*3:brush};
+    const op={type:'seg',sid:currentSid,x1:p.x,y1:p.y,x2:p.x,y2:p.y,color:tool==='eraser'?'#ffffff':drawColor,size:tool==='eraser'?brush*3:brush};
     ops.push(op); applyOp(op); socket.emit('drawOp',op);
   }
 });
@@ -285,7 +438,7 @@ canvas.addEventListener('pointermove', e => {
   if (!drawing || !canDraw()) return;
   const p = pos(e);
   if (tool === 'pencil' || tool === 'eraser') {
-    const op={type:'seg',x1:last.x,y1:last.y,x2:p.x,y2:p.y,color:tool==='eraser'?'#ffffff':drawColor,size:tool==='eraser'?brush*3:brush};
+    const op={type:'seg',sid:currentSid,x1:last.x,y1:last.y,x2:p.x,y2:p.y,color:tool==='eraser'?'#ffffff':drawColor,size:tool==='eraser'?brush*3:brush};
     ops.push(op); applyOp(op);
     // batch: send at most one segment per animation frame, merging points
     if (!pendingSeg) { pendingSeg = op; requestAnimationFrame(()=>{ socket.emit('drawOp', pendingSeg); pendingSeg=null; }); }
@@ -300,13 +453,13 @@ canvas.addEventListener('pointerup', e => {
   if (!drawing) return; drawing = false;
   if (canDraw() && ['line','rect','circle'].includes(tool)) {
     const p = pos(e);
-    const op={type:'shape',shape:tool,x1:shapeStart.x,y1:shapeStart.y,x2:p.x,y2:p.y,color:drawColor,size:brush};
+    const op={type:'shape',sid:currentSid,shape:tool,x1:shapeStart.x,y1:shapeStart.y,x2:p.x,y2:p.y,color:drawColor,size:brush};
     ops.push(op); redraw(); socket.emit('drawOp',op);
   }
 });
 socket.on('drawOp', op => {
-  if (op.type === 'clear') { ops = []; redraw(); }
-  else if (op.type === 'undo') { ops.pop(); redraw(); }
+  if (op.type === 'undo') { removeLastAction(ops); redraw(); }
+  else if (op.type === 'clear') { ops.push(op); redraw(); }
   else { ops.push(op); applyOp(op); }
 });
 socket.on('canvasSync', serverOps => { ops = serverOps || []; redraw(); });
@@ -316,7 +469,8 @@ socket.on('canvasClear', () => { ops = []; redraw(); });
 function addChat(m){
   const div = document.createElement('div');
   if (m.system) { div.className='sys'; div.textContent = m.text; }
-  else { div.innerHTML = `<b style="color:${m.color}"></b> `; div.querySelector('b').textContent = m.name + ':';
+  else { div.innerHTML = `<span class="chatAvatar">${avatarSVG(m.avatar, 24)}</span><b style="color:${m.color}"></b> `;
+    div.querySelector('b').textContent = m.name + ':';
     div.appendChild(document.createTextNode(m.text)); }
   $('chat').appendChild(div); $('chat').scrollTop = $('chat').scrollHeight;
 }
@@ -331,9 +485,21 @@ function playerChips(el, players){
   [...players].sort((a,b)=>b.score-a.score).forEach(p => {
     const c = document.createElement('div');
     c.className = 'chip' + (p.connected?'':' off') + (p.guessed?' guessed':'') + (p.isDrawer?' drawer':'');
-    c.innerHTML = `<span class="dot" style="background:${p.color}"></span><span></span>${p.isHost?' 👑':''}${p.isDrawer?' ✏️':''}${p.guessed?' ✅':''} <span class="score">${p.score}</span>`;
+    c.innerHTML = `<span class="chipAvatar">${avatarSVG(p.avatar, 34)}</span><span></span>${p.isHost?' 👑':''}${p.isDrawer?' ✏️':''}${p.guessed?' ✅':''} <span class="score">${p.score}</span>`;
     c.querySelectorAll('span')[1].textContent = p.name + (p.token===myToken ? ' (you)' : '');
     el.appendChild(c);
+  });
+}
+// Masked phrase: server joins word groups with 3 spaces, letters with 1.
+// Render each word as its own span so two/three-word phrases show separate
+// blank groups with a clear gap (flex column-gap on .word), wrapping per word.
+function renderMasked(el, masked){
+  el.innerHTML = '';
+  String(masked || '').split(/ {2,}/).filter(Boolean).forEach(group => {
+    const span = document.createElement('span');
+    span.className = 'wordGroup';
+    span.textContent = group;
+    el.appendChild(span);
   });
 }
 socket.on('state', s => {
@@ -350,11 +516,14 @@ socket.on('state', s => {
     $('hostControls').classList.toggle('hidden', !amHost);
     $('lobbyNote').textContent = amHost ? 'Share the invite, wait for friends to join, then start! (Need at least 2 players.)' : 'Waiting for the host to start…';
     $('lRounds').value = s.settings.rounds; $('lDrawTime').value = s.settings.drawTime; $('lWordPack').value = s.settings.wordPack;
+    $('lHints').value = String(s.settings.hints ?? 'auto');
+    $('settingsInfo').textContent = `⚙️ ${s.settings.rounds} round(s) • ${s.settings.drawTime}s draw time • ${s.settings.wordPack} words • Hints: ${s.settings.hints ?? 'auto'}`;
     return;
   }
   $('roundInfo').textContent = `Round ${s.round}/${s.settings.rounds}`;
   const drawer = s.players.find(p=>p.isDrawer);
-  $('drawerInfo').textContent = drawer ? `✏️ ${drawer.name}` : '';
+  $('drawerInfo').innerHTML = drawer ? `<span class="chatAvatar">${avatarSVG(drawer.avatar, 28)}</span>✏️ ` : '';
+  if (drawer) $('drawerInfo').appendChild(document.createTextNode(drawer.name));
   playerChips($('gamePlayers'), s.players);
   $('choiceCard').classList.toggle('hidden', !(s.phase==='choosing' && s.choices.length));
   if (s.phase==='choosing' && s.choices.length) {
@@ -362,25 +531,43 @@ socket.on('state', s => {
     s.choices.forEach(w => { const b=document.createElement('button'); b.className='blue'; b.textContent=w;
       b.onclick=()=>socket.emit('chooseWord', w); $('choices').appendChild(b); });
   }
-  $('wordDisplay').textContent =
-    s.phase==='choosing' ? (s.drawerToken===myToken ? 'Pick your word 👇' : 'Drawer is choosing…') :
-    s.phase==='drawing' ? (s.word ? 'Draw: ' + s.word : s.masked) :
-    s.phase==='reveal' && s.lastReveal ? 'Word: ' + (s.lastReveal.word || '—') : '';
+  if (s.phase==='drawing' && !s.word && s.masked) {
+    // guesser view: separate blank group per word + word/letter counts
+    renderMasked($('wordDisplay'), s.masked);
+    const wordTotal = s.masked.split(/ {2,}/).filter(Boolean).length;
+    const letterTotal = s.masked.replace(/ /g, '').length; // slots only, spaces excluded
+    $('wordCount').textContent = `${wordTotal}টি শব্দ • ${letterTotal}টি অক্ষর`;
+  } else {
+    $('wordDisplay').textContent =
+      s.phase==='choosing' ? (s.drawerToken===myToken ? 'Pick your word 👇' : 'Drawer is choosing…') :
+      s.phase==='drawing' ? 'Draw: ' + s.word :
+      s.phase==='reveal' && s.lastReveal ? 'Word: ' + (s.lastReveal.word || '—') : '';
+    $('wordCount').textContent = '';
+  }
   $('revealCard').classList.toggle('hidden', s.phase!=='reveal');
-  if (s.phase==='reveal' && s.lastReveal)
-    $('revealText').innerHTML = `The word was <b></b><br>${s.lastReveal.guessedCount} player(s) guessed it 🎉`;
+  if (s.phase==='reveal' && s.lastReveal) {
+    const rd = s.players.find(p=>p.token===s.lastReveal.drawerToken);
+    $('revealText').innerHTML = (rd ? `<span class="podiumAvatar">${avatarSVG(rd.avatar, 44)}</span><br>` : '')
+      + `The word was <b></b><br>${s.lastReveal.guessedCount} player(s) guessed it 🎉`;
+  }
     if (s.phase==='reveal' && s.lastReveal) $('revealText').querySelector('b').textContent = s.lastReveal.word || '—';
   $('podiumCard').classList.toggle('hidden', s.phase!=='finished');
   if (s.phase==='finished') {
     const sorted=[...s.players].sort((a,b)=>b.score-a.score);
-    $('podium').innerHTML = sorted.map((p,i)=>`<div class="${i===0?'first':''}">${['🥇','🥈','🥉'][i]||'⭐'} <span></span> — ${p.score}</div>`).join('');
-    $('podium').querySelectorAll('span').forEach((el,i)=>el.textContent=sorted[i].name);
+    $('podium').innerHTML = sorted.map((p,i)=>`<div class="${i===0?'first':''}">${['🥇','🥈','🥉'][i]||'⭐'} <span class="podiumAvatar">${avatarSVG(p.avatar, i===0?52:38)}</span><span class="pname"></span> — ${p.score}</div>`).join('');
+    $('podium').querySelectorAll('.pname').forEach((el,i)=>el.textContent=sorted[i].name);
     $('againBtn').classList.toggle('hidden', s.hostToken!==myToken);
   }
-  const toolsVisible = canDraw();
-  $('tools').style.opacity = toolsVisible ? 1 : .35;
-  $('palette').style.opacity = toolsVisible ? 1 : .35;
+  // Only the current drawer sees the tools + colours (while choosing/drawing).
+  // Everyone else gets blank space there — visibility:hidden keeps the layout
+  // height, so the canvas doesn't jump when roles change between turns.
+  const toolsVisible = s.drawerToken === myToken && (s.phase === 'choosing' || s.phase === 'drawing');
+  $('tools').classList.toggle('toolsBlank', !toolsVisible);
+  $('palette').classList.toggle('toolsBlank', !toolsVisible);
+  $('tools').setAttribute('aria-hidden', String(!toolsVisible));
+  $('palette').setAttribute('aria-hidden', String(!toolsVisible));
   $('guessInput').placeholder = s.drawerToken===myToken ? 'You are drawing — no guessing!' : 'Type your guess here…';
+  updateUndoBtn();
 });
 setInterval(() => {
   if (!state || !state.deadline) { $('timer').textContent='--'; return; }
